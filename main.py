@@ -459,11 +459,27 @@ def refresh_settings_ui():
         b.text = '%s:  %s' % (b.lbl, v.upper() if isinstance(v, str) else ('ON' if v else 'OFF'))
         b.text_color = hsv(190, .2, 1)
 
+def _apply_fullscreen():
+    # Ursina remembers the "windowed" size as whatever the window was when it went fullscreen, so after starting
+    # in fullscreen, turning it off left a window that still covered the whole screen. Fix the size ourselves.
+    # Only act when the wanted mode differs from the real window size (sliders call this many times a second).
+    m = window.main_monitor
+    is_full = window.size[0] >= m.width * .95 and window.size[1] >= m.height * .9
+    if SET['fullscreen']:
+        if not is_full:
+            window.fullscreen = True
+    elif is_full or window.fullscreen:
+        window.fullscreen = False
+        w, h = int(m.width / 1.25), int(m.height / 1.25)
+        window.size = Vec2(w, h)
+        window.windowed_size = window.size
+        window.position = Vec2(m.x + (m.width - w) // 2, m.y + (m.height - h) // 2)
+
 def apply_settings():
     try:
-        window.fullscreen = bool(SET['fullscreen'])
-    except Exception:
-        pass
+        _apply_fullscreen()
+    except Exception as e:
+        print('fullscreen change failed:', e)
     try:
         window.fps_counter.enabled = bool(SET['fps'])
     except Exception:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-28 (fix)
+- Fullscreen OFF now really gives a normal window (80% of the screen, centred). Before, after starting in fullscreen,
+  turning it off left a window that still covered the whole screen. Moving a settings slider no longer re-applies fullscreen.
+
 ## 2026-11-28 (later)
 ### Universe
 - The sun is now at the centre of the system and the planets orbit it (orbit lines in space).
