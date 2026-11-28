@@ -11,3 +11,5 @@ tools/shots/
 
 # old manual backups (git history replaces them)
 backup_before_new_models/
+settings.json
+tools/shots/

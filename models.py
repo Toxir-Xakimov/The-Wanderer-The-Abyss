@@ -129,7 +129,7 @@ def ring_mesh(bands, seg=72):
     return Mesh(vertices=verts, triangles=tris, colors=cols)
 
 
-def dome_mesh(hor, zen, grd, res=14):
+def dome_mesh(hor, zen, grd, res=28, nebula=None):
     verts, cols, tris = [], [], []
     W = res * 2 + 1
     for i in range(res + 1):
@@ -141,8 +141,15 @@ def dome_mesh(hor, zen, grd, res=14):
             c = _lerp3(hor, grd, min(1.0, -y * 2))
         for j in range(W):
             lon = 2 * math.pi * j / (W - 1)
-            verts.append((cs * math.cos(lon) * .5, y * .5, cs * math.sin(lon) * .5))
-            cols.append(hsvc(c[0], c[1], c[2]))
+            vx, vz = cs * math.cos(lon), cs * math.sin(lon)
+            verts.append((vx * .5, y * .5, vz * .5))
+            cc = c
+            if nebula and y > .05:                                    # milky band / nebula clouds across the sky
+                band = math.exp(-((vx * .6 + y * .8 - .35) / .28) ** 2)
+                n = .5 + .5 * fbm(vx * 3, y * 3, vz * 3, 7)
+                k = band * n * nebula[2]
+                cc = _lerp3(c, (nebula[0] + 40 * n, nebula[1], min(1.0, c[2] + .35)), min(.85, k))
+            cols.append(hsvc(cc[0], cc[1], cc[2]))
     for i in range(res):
         for j in range(W - 1):
             a = i * W + j
@@ -807,63 +814,178 @@ TREES = dict(bone=tree_bone, jungle=tree_jungle, charred=tree_charred, icepine=t
 
 
 # ----------------------------------------------------------------------------- first-person hands + pulse rifle (camera space)
-VM_G = (.24, -.175, .66)               # rifle reference point, camera space
-VM_MUZZLE = (VM_G[0], VM_G[1] - .005, VM_G[2] + .5)   # muzzle tip
+VM_G = (.25, -.19, .6)                # rifle reference point, camera space
+VM_MUZZLE = (VM_G[0], VM_G[1] + .01, VM_G[2] + .6)   # muzzle tip
 
 
 def viewmodel_mesh():
+    """chunky sci-fi pulse rifle with glowing coils, armoured gauntlet on the left forearm, gloved hands"""
     mb = MB()
     gx, gy, gz = VM_G
     P = lambda x, y, z: (gx + x, gy + y, gz + z)
-    gun, gun2, gun3 = (215, .12, .2), (215, .1, .32), (215, .15, .12)
-    cyan = (185, .8, 1, 1)
-    orange = (25, .85, .9)
-    suit, suit2 = (30, .12, .78), (30, .5, .55)                 # off-white suit with orange trim
-    glove = (28, .45, .42)                                    # tan leather gloves, so the hands read against the rifle
-    # receiver, top rail, scope
-    mb.box(P(0, 0, .05), .085, .1, .42, gun)
-    mb.box(P(0, .06, .05), .05, .025, .36, gun3)
-    for i in range(6):
-        mb.box(P(0, .076, -.1 + i * .06), .052, .008, .02, gun2)
-    mb.box(P(0, .1, .02), .04, .045, .12, gun3)
-    mb.box(P(0, .1, .081), .03, .03, .005, (190, .6, .9, 1))   # scope lens
-    # barrel shroud + vents + emitter
-    mb.tube(P(0, -.005, .25), P(0, -.005, .48), .038, .034, gun2, 8)
-    for i in range(4):
-        mb.box(P(0, .03, .3 + i * .045), .03, .006, .02, gun3)
-    mb.tube(P(0, -.005, .48), P(0, -.005, .5), .026, .026, cyan, 8)
-    # energy cells along the side + battery magazine
+    gun, gun2, gun3 = (220, .18, .22), (220, .14, .34), (220, .2, .12)
+    cyan, cyan2 = (188, .75, 1, 1), (195, .9, .6, 1)
+    orange = (30, .8, .85)
+    suit, plate = (35, .25, .42), (215, .12, .3)
+    glove, glove2 = (28, .35, .3), (215, .1, .2)
+    # main body: angular receiver (extruded side profile) + upper shroud
+    prof = [(-.26, -.05), (.2, -.05), (.26, -.02), (.26, .05), (-.05, .07), (-.2, .05), (-.26, .02)]
+    mb.extrude([(gy + y, gz + z) for z, y in prof], 'x', gx - .05, gx + .05, gun)
+    mb.box(P(0, .07, .08), .075, .04, .34, gun2)
+    # glowing coil housing on top
+    for i in range(7):
+        mb.box(P(0, .1, -.02 + i * .042), .068, .022, .022, cyan)
+        mb.box(P(0, .1, -.001 + i * .042), .07, .026, .02, gun3)
+    mb.box(P(0, .1, .14), .02, .03, .32, gun3)
+    # iron sight: rear ring + front post
+    mb.box(P(0, .145, -.06), .05, .045, .015, gun3)
+    mb.box(P(0, .165, -.06), .012, .02, .016, cyan2)
+    mb.box(P(0, .14, .24), .012, .05, .012, gun3)
+    # barrel, muzzle brake and front armour plate (orange)
+    mb.tube(P(0, .01, .26), P(0, .01, .56), .034, .03, gun2, 8)
+    mb.box(P(0, .01, .58), .07, .06, .06, gun3)
     for sx in (-1, 1):
-        mb.box(P(sx * .045, .0, .02), .008, .035, .16, cyan)
-        mb.box(P(sx * .045, -.03, .14), .006, .015, .05, orange)
-    mb.box(P(0, -.085, .1), .055, .08, .075, gun3)
-    mb.box(P(0, -.085, .1), .058, .015, .078, orange)
-    # trigger guard, pistol grip, stock
-    mb.box(P(0, -.07, -.02), .02, .035, .07, gun3)
-    mb.tube(P(0, -.05, -.08), P(0, -.17, -.12), .028, .026, gun, 5)
-    mb.box(P(0, -.01, -.22), .06, .075, .12, gun)
-    # foregrip
-    mb.tube(P(0, -.05, .25), P(0, -.12, .26), .02, .02, gun, 5)
-    # RIGHT hand on the grip + forearm coming from the lower right
-    rh = P(.005, -.13, -.1)
-    mb.ell(rh, .045, .055, .05, glove, 3, 7)
-    for i in range(3):
-        mb.box(P(-.025, -.09 - i * .025, -.07), .03, .018, .035, glove)
-    mb.box(P(-.03, -.06, -.03), .015, .015, .04, glove)            # index finger on the trigger
-    rw = P(.03, -.17, -.16)
-    mb.tube(rw, P(.22, -.42, -.4), .05, .075, suit, 8)
-    mb.tube(rw, P(.045, -.2, -.19), .052, .052, suit2, 8)          # cuff
-    mb.box(P(.11, -.28, -.27), .02, .03, .07, cyan)                  # wrist display
-    # LEFT hand under the foregrip + forearm coming from the lower left
-    lh = P(-.05, -.09, .27)                                     # left hand wrapped round the side of the foregrip
-    mb.ell(lh, .04, .05, .06, glove, 3, 7)
+        mb.box(P(sx * .036, .01, .58), .004, .03, .045, cyan)
+    mb.box(P(.052, 0, .17), .012, .085, .17, orange)
+    mb.box(P(.059, 0, .17), .004, .05, .1, gun3)
     for i in range(4):
-        mb.box(P(-.02, -.05 - i * .0, .23 + i * .025), .03, .022, .018, glove)
-    mb.box(P(-.045, -.035, .3), .02, .02, .05, glove)              # thumb along the barrel
-    lw = P(-.08, -.15, .22)
-    mb.tube(lw, P(-.4, -.45, -.05), .05, .075, suit, 8)
-    mb.tube(lw, P(-.11, -.18, .19), .053, .053, suit2, 8)
+        mb.box(P(.051, -.035 + i * .022, .07), .01, .008, .06, gun3)
+    # side energy window + battery
+    mb.box(P(-.051, .01, .0), .006, .03, .16, cyan2)
+    mb.box(P(0, -.1, .05), .06, .09, .08, gun3)
+    mb.box(P(0, -.1, .05), .064, .014, .084, orange)
+    # trigger guard, grip, stock
+    mb.box(P(0, -.08, -.08), .02, .035, .08, gun3)
+    mb.tube(P(0, -.06, -.14), P(0, -.19, -.18), .03, .028, gun, 6)
+    mb.box(P(0, -.01, -.3), .07, .085, .13, gun)
+    mb.box(P(0, -.01, -.37), .075, .1, .02, gun3)
+    # RIGHT hand on the grip (glove with knuckle plates) + sleeve
+    mb.ell(P(.005, -.15, -.16), .05, .06, .055, glove, 3, 7)
+    for i in range(3):
+        mb.box(P(-.03, -.11 - i * .028, -.13), .032, .02, .038, glove)
+        mb.box(P(-.045, -.11 - i * .028, -.12), .006, .014, .025, glove2)
+    mb.box(P(-.035, -.07, -.09), .016, .016, .045, glove)
+    mb.tube(P(.035, -.19, -.22), P(.26, -.46, -.46), .055, .08, suit, 8)
+    mb.tube(P(.035, -.19, -.22), P(.055, -.22, -.25), .058, .058, plate, 8)
+    # LEFT hand on the side of the foregrip + armoured gauntlet with a wrist device
+    mb.ell(P(-.06, -.07, .3), .042, .052, .065, glove, 3, 7)
+    for i in range(4):
+        mb.box(P(-.025, -.035, .26 + i * .026), .032, .024, .02, glove)
+    mb.box(P(-.055, -.02, .33), .02, .02, .055, glove)
+    lw, le = P(-.09, -.14, .24), P(-.42, -.47, -.05)
+    mb.tube(lw, le, .055, .08, suit, 8)
+    for k in range(4):                                          # gauntlet plates along the forearm
+        t = .08 + k * .2
+        c = (lw[0] + (le[0] - lw[0]) * t, lw[1] + (le[1] - lw[1]) * t, lw[2] + (le[2] - lw[2]) * t)
+        mb.tube(c, (c[0] - .03, c[1] - .03, c[2] - .03), .066 + k * .006, .066 + k * .006, plate, 8)
+    wd = P(-.15, -.2, .19)
+    mb.ell(wd, .035, .035, .02, glove2, 3, 8)
+    mb.ell((wd[0], wd[1] + .005, wd[2] - .012), .022, .022, .01, (165, .7, .9, 1), 2, 8)
     return mb.mesh()
+
+
+# ----------------------------------------------------------------------------- terrain props: rocks, alien plants, crates, debris
+def rock(mb, x, y, z, size, col, rng, tall=1.0):
+    """faceted rock / outcrop: a lofted, jittered column with a jagged top"""
+    n = rng.choice((6, 7, 8))
+    rings = []
+    levels = 4 if tall > 1.6 else 3
+    for i in range(levels + 1):
+        t = i / levels
+        rad = size * (1.0 - .55 * t ** 1.3) * rng.uniform(.85, 1.1)
+        h = y - size * .3 + size * tall * t
+        ox, oz = rng.uniform(-.15, .15) * size * t, rng.uniform(-.15, .15) * size * t
+        pts = []
+        for k in range(n):
+            a = 2 * math.pi * k / n + rng.uniform(-.25, .25)
+            r = rad * rng.uniform(.7, 1.15)
+            pts.append((x + ox + math.cos(a) * r, h + rng.uniform(-.12, .12) * size, z + oz + math.sin(a) * r * rng.uniform(.75, 1.1)))
+        rings.append(pts)
+    h0, s0, v0 = col
+    shade = [[(h0 + rng.uniform(-6, 6), s0 * rng.uniform(.8, 1.1), v0 * rng.uniform(.75, 1.15) * (1.08 if i == levels - 1 else 1))
+              for k in range(n)] for i in range(levels)]
+    mb.skin(rings, lambda i, k: shade[i][k])
+    mb.cap(rings[-1], (h0, s0, v0 * 1.12), (x, y, z))
+
+
+def alien_plant(mb, x, y, z, rng, hue):
+    """broad glossy leaves fanning out of the ground"""
+    for _ in range(rng.randint(4, 7)):
+        a = rng.uniform(0, 2 * math.pi)
+        L = rng.uniform(.9, 1.8)
+        up = rng.uniform(.35, .9)
+        w = L * rng.uniform(.28, .4)
+        base = (x, y + .05, z)
+        tip = (x + math.cos(a) * L, y + up * L, z + math.sin(a) * L)
+        mid = (x + math.cos(a) * L * .5, y + up * L * .62 + .15, z + math.sin(a) * L * .5)
+        px, pz = -math.sin(a) * w, math.cos(a) * w
+        l1 = (mid[0] + px, mid[1], mid[2] + pz)
+        l2 = (mid[0] - px, mid[1], mid[2] - pz)
+        h = hue + rng.uniform(-20, 20)
+        mb.tri(base, l1, mid, (h, .65, .55))
+        mb.tri(base, mid, l2, (h + 15, .7, .4))
+        mb.tri(l1, tip, mid, (h, .55, .75))
+        mb.tri(mid, tip, l2, (h + 15, .7, .5))
+
+
+def glow_shroom(mb, x, y, z, rng, hue=30):
+    h = rng.uniform(.2, .5)
+    mb.tube((x, y - .05, z), (x, y + h, z), .04, .03, (40, .2, .8), 4)
+    mb.ell((x, y + h, z), rng.uniform(.12, .22), .07, rng.uniform(.12, .22), (hue + rng.uniform(-8, 8), .85, 1, 1), 2, 6)
+
+
+def crate(mb, x, y, z, s, yaw, rng):
+    metal = rng.random() < .5
+    col = (210, .12, .38) if metal else (32, .45, .42)
+    mb.box((x, y + s * .5, z), s * 1.3, s, s, col, yaw)
+    strap = (215, .1, .18) if not metal else (30, .8, .7)
+    mb.box((x, y + s * .5, z), s * 1.32, s * 1.02, s * .14, strap, yaw)
+    mb.box((x, y + s * 1.01, z), s * .4, s * .02, s * .3, (190, .6, .9, 1) if metal else (215, .1, .2), yaw)
+
+
+def debris(mb, x, y, z, rng):
+    """twisted hull plates and a broken pipe from a crashed ship"""
+    for _ in range(rng.randint(2, 4)):
+        L, W = rng.uniform(1.2, 3.5), rng.uniform(.6, 1.6)
+        a = rng.uniform(0, 2 * math.pi)
+        tilt = rng.uniform(.1, .7)
+        cx, cz = x + rng.uniform(-1.5, 1.5), z + rng.uniform(-1.5, 1.5)
+        ca, sa = math.cos(a), math.sin(a)
+        p = [(cx - ca * L / 2 - sa * W / 2, y + .05, cz - sa * L / 2 + ca * W / 2),
+             (cx + ca * L / 2 - sa * W / 2, y + L * tilt, cz + sa * L / 2 + ca * W / 2),
+             (cx + ca * L / 2 + sa * W / 2, y + L * tilt * .8, cz + sa * L / 2 - ca * W / 2),
+             (cx - ca * L / 2 + sa * W / 2, y + .05, cz - sa * L / 2 - ca * W / 2)]
+        mb.quad(p[0], p[1], p[2], p[3], rng.choice(((210, .06, .7), (12, .7, .55), (215, .1, .35))))
+    a = rng.uniform(0, 2 * math.pi)
+    mb.tube((x, y + .2, z), (x + math.cos(a) * 2.2, y + .6, z + math.sin(a) * 2.2), .18, .16, (215, .1, .3), 6)
+
+
+def ring_disk(r0, r1, hue_in, hue_out, seg=96, rings=6):
+    """flat glowing disk (black-hole accretion disk / lensing halo) in the xz plane"""
+    verts, cols, tris = [], [], []
+    for j in range(rings):
+        a0r = r0 + (r1 - r0) * j / rings
+        a1r = r0 + (r1 - r0) * (j + 1) / rings
+        t = j / max(1, rings - 1)
+        for k in range(seg):
+            a0, a1 = 2 * math.pi * k / seg, 2 * math.pi * (k + 1) / seg
+            base = len(verts)
+            verts += [(a0r * math.cos(a0), 0, a0r * math.sin(a0)), (a1r * math.cos(a0), 0, a1r * math.sin(a0)),
+                      (a1r * math.cos(a1), 0, a1r * math.sin(a1)), (a0r * math.cos(a1), 0, a0r * math.sin(a1))]
+            swirl = .75 + .25 * math.sin(k * .45 + j * 1.7)
+            h = hue_in + (hue_out - hue_in) * t
+            c = hsvc(h, .75 - .3 * (1 - t), (1 - .55 * t) * swirl, 1 - .75 * t)
+            cols += [c, c, c, c]
+            tris += [(base, base + 1, base + 2), (base, base + 2, base + 3)]
+    return Mesh(vertices=verts, triangles=tris, colors=cols)
+
+
+def orbit_line(R, incl, seg=160):
+    pts = []
+    for k in range(seg + 1):
+        a = 2 * math.pi * k / seg
+        pts.append((R * math.cos(a), R * math.sin(a) * math.sin(incl), R * math.sin(a) * math.cos(incl)))
+    return Mesh(vertices=pts, mode='line', thickness=1.5)
 
 
 def flame_meshes():

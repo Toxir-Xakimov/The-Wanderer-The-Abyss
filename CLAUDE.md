@@ -31,12 +31,24 @@ Everything (models, terrain, sounds, textures) is generated in code; there are n
 - **Creatures**: `SPECIES` dict (behaviour, hp, damage...). Species ids are historical:
   `crawler` = Lumina Grazer, `stalker` = Xenoclaw Alpha, `brute` = Zylosian Vanguard; meshes come from `models.creature_spec`.
   Creatures face +z; `legs` are swung around `rotation_x` for walking.
+- **Star systems**: `set_system(idx)` swaps `PLANETS`, `SURF`, `SKY`, `PL_V` *in place* and rebuilds the space scene
+  (`build_space`) and markers. System 0 is `HOME` (hand-made); others come from `make_system(idx)` (seeded, so the same
+  index always gives the same system). `G.system` is saved. `N_SYSTEMS` systems are chained by black holes.
+- **Orbits**: the sun is at the origin (`SUN_POS`); `orbit_pos(P, t)` gives a planet's position from its `orbit` tuple and
+  game time `G.t`. `update_orbits()` runs every frame; planet meshes are baked lit along +z and turned to face the sun each
+  frame (`update_space_bodies`). `ABYSS_R` is where the normal drive gets throttled.
+- **Black hole / descent**: `start_swallow` → `swallow_update` → `arrive_new_system`; `start_descent` → `descent_update` → `enter_atmo`.
+- **Settings**: `SET` dict (saved to `settings.json`), `Q()` = graphics-quality preset, `apply_settings()`; `sfx_vol()` scales all
+  sounds; `music_update()` cross-fades the two music loops.
 - **Ship**: `S.spool` (engine spool-up before lift-off), `flames_update(rear, down)`, `dust_spawn` / `dust_update`, `engine_sound(level)`.
 - **Save**: `wanderer_save.json` (autosaved). Never commit it; tests back it up and restore it.
 
 ## Gotchas (learned the hard way)
 - **A Mesh can only belong to ONE Entity.** Assigning the same `Mesh` object to a second Entity silently steals it from the first
   (it becomes invisible). Build a fresh mesh per entity (see `ship_vis` and the flame loop).
+- `from ursina import *` shadows the name `copy` - use `_copy.deepcopy` (imported as an alias).
+- Ursina `look_at()` keeps the previous "up" direction, so calling it every frame slowly ROLLS the entity.
+  For cameras, compute heading/pitch with atan2/asin and set `rotation` directly (see the title camera in `update()`).
 - Ursina `rotation_z` positive = bank right (right wing down); `rotation_x` negative = nose up.
 - `camera.fov` is horizontal. The cockpit mesh is in camera space: visible area is roughly |x/z| < 1 and |y/z| < .55.
 - Loading a planet blocks ~3 s; `invoke()` timers scheduled before that all fire at once in the next frame.
@@ -46,7 +58,8 @@ Everything (models, terrain, sounds, textures) is generated in code; there are n
 ## Testing
 There are no unit tests; we test by driving the real game:
 ```
-.venv\Scripts\python.exe tools\playtest.py
+.venv\Scripts\python.exe tools\playtest.py          # walk, shoot, lift off, map edge, landing
+.venv\Scripts\python.exe tools\playtest_cosmos.py   # menu, settings, orbits, descent, black hole jump, new system
 ```
 It lands on Verdis, walks, shoots, boards the ship, lifts off, flies to the map edge and lands, printing state lines
 (`INFO ...`) and saving screenshots to `tools/shots/`. Look at the screenshots — a number being right does not mean it looks right.

@@ -21,7 +21,13 @@ Everywhere:  MOUSE steers the ship (it turns smoothly and banks into turns)
              V = switch between COCKPIT view and 3RD-PERSON view (chase camera behind your ship)
 In space:  WASD thrust, SPACE up, CTRL down, SHIFT boost (WARP after the Warp Coil is installed)
            Stop thrusting near a planet and gravity captures you into a circular ORBIT. Thrust to leave orbit.
-           E (near/in orbit) = begin descent.
+           E (near/in orbit) = begin descent (a short dive through the atmosphere, then you fly by hand).
+           The planets ORBIT THE SUN (faint orbit lines show their paths). The sun pulls you in, and its heat
+           burns the hull if you fly too close.
+BLACK HOLES: very far out (follow the purple BLACK HOLE marker; you need the Warp Coil to get there).
+           Near one, it pulls you in. Fighting it with the engines tears at the hull (you lose health).
+           Fall in and it swallows the ship whole - and spits you out in a brand-new star system with new planets.
+           Every 4th black hole jump brings you back to the home system.
 In atmosphere: WASD fly, SPACE up, CTRL down, SHIFT boost. Land gently: sink rate under 9, speed under 20, flat ground.
            Hard landings hurt you. Touch down, then press E to leave the ship.
 Take off: board the ship, HOLD SPACE - the engines spool up for a moment (shaking, dust), then you lift off. Climb above ~500 m to reach space.
@@ -36,6 +42,11 @@ Fuel crystals are loaded when you board.
 WORLDS: each has its own sky (other planets visible), weather particles, clouds, terrain and TWO forests with their own wildlife.
 Peaceful: Lumina Grazers, Luminous Drifters (floaters), Springers (hoppers)  - they keep re-spawning.
 Hostile (glowing red/yellow eyes): Swarmers, Xenoclaw Alphas, Spitters, Zylosian Vanguards.
+
+MENU AND SETTINGS
+The main menu has buttons (Continue, New Journey, Settings, Exit). SETTINGS is also in the pause menu (ESC):
+master / music / sound volume, mouse sensitivity, field of view, graphics quality (low / medium / high),
+fullscreen, FPS counter and the helmet visor frame. Settings are saved in settings.json.
 
 GOAL
 Scavenge 8 scrap, repair your ship on Kepler-Ash, find fuel crystals on every world, recover the Warp Coil on Umbra,

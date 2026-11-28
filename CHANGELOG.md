@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-28 (later)
+### Universe
+- The sun is now at the centre of the system and the planets orbit it (orbit lines in space).
+  The sun has gravity, and its heat damages the hull up close.
+- Black holes, very far out (Warp Coil needed): they pull the ship in, fighting them damages the hull,
+  and falling in swallows the ship and spits it out in a new, procedurally generated star system
+  (new planets, colours, sun). Four systems are chained; the 4th jump returns home.
+- Descent from orbit is a short cinematic dive (heat glow, shake) before you take over in the atmosphere.
+
+### Menus, settings, music
+- New main menu: rotating 3D Earth with buttons (Continue, New Journey, Settings, Exit).
+- Settings screen (also in the pause menu): volumes, mouse sensitivity, field of view, graphics quality,
+  fullscreen, FPS counter, helmet visor. Saved to settings.json.
+- Generated ambient music (space/menu track and a planet-surface track) that cross-fades with the situation.
+
+### Look
+- Helmet-visor frame in first person, a bigger and more detailed pulse rifle with glowing coils,
+  an armoured gauntlet and a wrist device.
+- Jagged rock formations and tall stone outcrops, alien broad-leaf plants, glowing mushrooms,
+  supply crates near the landing pad and landmarks, ship-wreck debris next to the salvage.
+- Nebula bands in planet skies; neighbouring planets look bigger in the sky.
+
+### Fixes
+- Planets in space no longer turn invisible after you have seen them in a planet's sky (shared-mesh bug).
+- You no longer spawn under the parked ship's wing.
+
 ## 2026-11-28
 ### New creature designs
 - Lumina Grazer (peaceful grazer, replaces Strider): blue-violet body, glowing back plumes and head feelers.

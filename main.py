@@ -2,11 +2,12 @@
 WANDERER: THE ABYSS  -  3D survival / space-exploration game for Windows PC (Python + Ursina).
 Everything is generated in code. Run with run_windows.bat (Python 3.10 - 3.12).
 """
-import math, random, json, os, types, sys
+import math, random, json, os, types, sys, copy
 if sys.stderr is None or sys.stdout is None:      # started without a console (desktop icon): keep errors in a log file
     _log = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wanderer_log.txt'), 'w', buffering=1)
     sys.stdout = sys.stderr = _log
 from ursina import *
+import copy as _copy            # (ursina's * import shadows the name 'copy')
 try:
     from panda3d.core import loadPrcFileData, AntialiasAttrib
     loadPrcFileData('', 'framebuffer-multisample 1\nmultisamples 4\n')
@@ -45,11 +46,51 @@ def _snd(name, **kw):
 SND = types.SimpleNamespace(engine=_snd('engine.wav', loop=True), shot=_snd('shot.wav'), hit=_snd('hit.wav'),
                             thud=_snd('thud.wav'), lift=_snd('liftoff.wav'), steps=[_snd('step%d.wav' % i) for i in range(4)])
 
+SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'settings.json')
+SET = dict(master=.8, music=.5, sfx=.9, sens=1.0, fov=88, quality='medium', fullscreen=False, fps=False, visor=True)
+try:
+    with open(SETTINGS_PATH) as _f:
+        SET.update(json.load(_f))
+except Exception:
+    pass
+
+def save_settings():
+    try:
+        with open(SETTINGS_PATH, 'w') as f:
+            json.dump(SET, f, indent=1)
+    except Exception:
+        pass
+
+QUALITY = {'low': dict(cell=5, decor=.5, fog=.85), 'medium': dict(cell=4, decor=1.0, fog=1.0), 'high': dict(cell=4, decor=1.45, fog=1.25)}
+
+def Q():
+    return QUALITY.get(SET['quality'], QUALITY['medium'])
+
+def sfx_vol():
+    return SET['master'] * SET['sfx']
+
+MUS = dict(space=_snd('music_space.wav', loop=True), ground=_snd('music_ground.wav', loop=True))
+MUSV = dict(space=0.0, ground=0.0)
+
+def music_update(dt):
+    want = 'ground' if G.mode in ('surface', 'atmo') else 'space'
+    for k, a in MUS.items():
+        if a is None:
+            continue
+        tgt = SET['master'] * SET['music'] * (.7 if k == want else 0.0)
+        MUSV[k] += (tgt - MUSV[k]) * min(1, dt * .7)
+        try:
+            if MUSV[k] > .004 and not a.playing:
+                a.play()
+            a.volume = MUSV[k]
+        except Exception:
+            pass
+
 def play(snd, vol=1.0, pitch=1.0):
     if snd is None:
         return
     try:
-        snd.volume = vol
+        snd.volume = vol * sfx_vol()
         snd.pitch = pitch
         snd.play()
     except Exception:
@@ -62,7 +103,7 @@ def engine_sound(level, space=False):
     try:
         if not e.playing:
             e.play()
-        e.volume = 0 if level <= 0 else (.06 + .42 * min(1.5, level)) * (.55 if space else 1)
+        e.volume = 0 if level <= 0 else (.06 + .42 * min(1.5, level)) * (.55 if space else 1) * sfx_vol()
         e.pitch = .75 + .35 * min(1.6, level)
     except Exception:
         pass
@@ -72,9 +113,10 @@ try:
     GROUND_TEX = Texture(_PILImage.open(os.path.join(GEN, 'ground.png')))
     GROUND_TEX.filtering = 'mipmap'
     VIGN_TEX = Texture(_PILImage.open(os.path.join(GEN, 'vignette.png')))
+    VISOR_TEX = Texture(_PILImage.open(os.path.join(GEN, 'visor.png')))
 except Exception as _e:
     print('texture failed', _e)
-    GROUND_TEX = VIGN_TEX = None
+    GROUND_TEX = VIGN_TEX = VISOR_TEX = None
 
 for _n in ('exit_button', 'fps_counter', 'cog_button', 'collider_counter', 'entity_counter'):
     try:
@@ -114,7 +156,10 @@ def fov_tans():
 # ----------------------------------------------------------------------------- data
 HALF, CELL = 400, 4          # play area is a 800 x 800 m square, ringed by a mountain wall
 KS = HALF / 240.0             # how much bigger the map is than the original one (content is scaled with it)
-SUN_POS = Vec3(-60000, 12000, 35000)
+SUN_POS = Vec3(0, 0, 0)        # every star system has its sun at the centre; planets orbit it
+SUN_R = 650
+BH_R = 260                     # black hole event horizon
+ABYSS_R = 11000                # beyond this the normal drive is throttled (Warp Coil needed)
 SHIP_H = MD.SHIP_H
 PULL = 60.0            # gravity pull (u/s^2) at a planet's surface; falls off with distance^2
 ORBIT_SPEED = 55.0
@@ -128,7 +173,16 @@ PLANETS = {
     'umbra':  dict(name='Umbra',      pos=(-3600, 1400, 5600),  r=420, style='umbra',  base=(275, .45, .35), alt=(250, .60, .15), seed=5, moons=0,
                    rings=[(1.5, 1.62, (280, .3, .35)), (1.7, 1.76, (300, .4, .5))], tilt=(65, 20)),
 }
-PL_V = {k: Vec3(*v['pos']) for k, v in PLANETS.items()}
+for _k, (_R, _ph, _inc) in {'ash': (2600, .3, 2), 'verdis': (4000, 2.2, -3), 'cinder': (5300, 4.0, 4),
+                            'glacia': (6700, 1.1, -2), 'umbra': (8300, 5.2, 5)}.items():
+    PLANETS[_k]['orbit'] = (_R, _ph, math.radians(_inc))
+
+def orbit_pos(P, t):
+    R_, ph, inc = P['orbit']
+    a = ph + .0019 * (2600.0 / R_) ** 1.5 * t          # inner planets move faster (roughly Kepler)
+    return Vec3(R_ * math.cos(a), R_ * math.sin(a) * math.sin(inc), R_ * math.sin(a) * math.cos(inc))
+
+PL_V = {k: orbit_pos(v, 0.0) for k, v in PLANETS.items()}
 EARTH_POS = Vec3(31000, -2500, -26000)
 EARTH_R = 700
 
@@ -181,6 +235,52 @@ SURF = {
 for _k, _c in SURF.items():
     _c['jump'] = math.sqrt(2 * _c['g'] * 1.6 * (22.0 / _c['g']))
 
+HOME = dict(planets=_copy.deepcopy(PLANETS), surf=_copy.deepcopy(SURF), sky=_copy.deepcopy(SKY), sun=(48, .3),
+            name='Home System', bh=Vec3(-26000, 3000, 30000))
+STYLES = ['ash', 'verdis', 'cinder', 'glacia', 'umbra']
+N_SYSTEMS = 4                  # black holes chain the systems: 0 -> 1 -> 2 -> 3 -> back home
+
+def _hs(c, dh):
+    return ((c[0] + dh) % 360,) + tuple(c[1:])
+
+def make_system(idx):
+    """star system #idx. 0 is home; the others are generated from the index (always the same for the same index)"""
+    if idx == 0:
+        return _copy.deepcopy(HOME)
+    rng = random.Random(1000 + idx * 77)
+    sname = rng.choice(['Kharon', 'Vesper', 'Nyx', 'Altair', 'Theta', 'Oriel', 'Cygna', 'Erebus']) + '-%d' % rng.randint(10, 99)
+    sun = rng.choice([(8, .75), (205, .45), (32, .6), (280, .35)])
+    styles = rng.sample(STYLES, rng.randint(4, 5))
+    syll = ['ka', 'ro', 'vi', 'tha', 'nex', 'or', 'lu', 'zen', 'mor', 'ae', 'quil', 'dra']
+    planets, surf, sky = {}, {}, {}
+    R_ = 2200
+    for i, st in enumerate(styles):
+        pid = 's%d%s' % (idx, 'abcde'[i])
+        R_ += rng.uniform(1100, 1700)
+        dh = rng.uniform(-70, 70)
+        T = HOME['planets'][st]
+        P = dict(name=(rng.choice(syll) + rng.choice(syll)).capitalize() + ' ' + 'I II III IV V'.split()[i],
+                 pos=(0, 0, 0), r=rng.uniform(380, 560), style=st, base=_hs(T['base'], dh), alt=_hs(T['alt'], dh),
+                 seed=rng.randint(10, 999), moons=rng.choice([0, 0, 1, 2]), rings=None,
+                 orbit=(R_, rng.uniform(0, 6.28), math.radians(rng.uniform(-6, 6))))
+        if rng.random() < .35:
+            rh = rng.uniform(0, 360)
+            P['rings'] = [(1.4, 1.6, (rh, .25, .9)), (1.7, 1.95, (rh + 20, .3, .75))]
+            P['tilt'] = (rng.uniform(10, 60), rng.uniform(0, 30))
+        planets[pid] = P
+        S_ = _copy.deepcopy(HOME['surf'][st])
+        for key in ('sky', 'zen', 'grd', 'ground', 'alt', 'patch', 'cap'):
+            S_[key] = _hs(S_[key], dh)
+        S_['fruit'] = (S_['fruit'] + dh) % 360
+        S_['scrap'] = 1
+        surf[pid] = S_
+    keys = list(planets)
+    for k in keys:
+        sky[k] = [(o, rng.uniform(1.0, 1.4)) for o in rng.sample([o for o in keys if o != k], 2)]
+    a = rng.uniform(0, 6.28)
+    bh = Vec3(math.cos(a) * 34000, rng.uniform(-4000, 4000), math.sin(a) * 34000)
+    return dict(planets=planets, surf=surf, sky=sky, sun=sun, name=sname, bh=bh)
+
 FOREST_FAUNA = {
     'bone':    [('crawler', 5), ('swarmer', 3)],
     'jungle':  [('floater', 5), ('hopper', 5), ('brute', 1)],
@@ -219,6 +319,8 @@ G = types.SimpleNamespace(
     nofuel_warned=False, pmesh={}, rmesh={}, ship_mesh={}, moons=[], dome=None)
 
 G.view, G.freelook = 'cockpit', False                 # flight view: 'cockpit' or 'third'
+G.system, G.sysinfo, G.pl_e, G.earth_e, G.bh_e = 0, None, {}, None, None
+G.descent, G.descent_pid, G.swallow, G.spin, G.wfx, G.bh_warn, G.sun_warn = 0.0, None, 0.0, 0.0, 0.0, 0.0, 0.0
 G.syaw = G.spitch = G.roll = G.hyaw = G.hpitch = 0.0  # smoothed ship heading, bank, pilot head look
 G.hl, G.pvel = Vec3(0, 0, 0), Vec3(0, 0, 0)
 
@@ -273,24 +375,117 @@ vig = Entity(parent=camera.ui, model='quad', scale=(4, 2.5), color=hsv(0, .8, .8
 lowhp = Entity(parent=camera.ui, model='quad', scale=(4, 2.5), color=hsv(0, .9, .6, 0), z=1.9)
 fade = Entity(parent=camera.ui, model='quad', scale=(4, 2.5), color=hsv(0, 0, 0, 0), z=-5)
 
+def rebuild_markers():
+    for t in list(markers.values()):
+        destroy(t)
+    markers.clear()
+    for k in list(PLANETS.keys()) + ['earth', 'sun', 'bh']:
+        markers[k] = Text('', parent=hud, origin=(0, 0), scale=.8, color=hsv(190, .4, 1), enabled=False)
+
 def make_panel(alpha=.0):
     p = Entity(parent=camera.ui, enabled=False)
     if alpha > 0:
         Entity(parent=p, model='quad', scale=(4, 2.5), color=hsv(0, 0, 0, alpha), z=.5)
     return p
 
+def mk_button(parent, text, x, y, fn, w=.4):
+    b = Button(text=text, parent=parent, position=(x, y), scale=(w, .062), color=hsv(205, .45, .14, .82),
+               highlight_color=hsv(195, .55, .32, .95), pressed_color=hsv(190, .6, .5, 1))
+    b.text_color = hsv(190, .2, 1)
+    b.on_click = fn
+    return b
+
 title_ui = make_panel()
-Text('WANDERER', parent=title_ui, position=(0, .22), origin=(0, 0), scale=5.5, color=hsv(195, .35, 1))
-Text('T H E   A B Y S S', parent=title_ui, position=(0, .09), origin=(0, 0), scale=2.4, color=hsv(48, .5, 1))
-Text('ENTER  -  New journey', parent=title_ui, position=(0, -.18), origin=(0, 0), scale=1.4, color=hsv(0, 0, 1))
-title_cont = Text('C  -  Continue', parent=title_ui, position=(0, -.25), origin=(0, 0), scale=1.2, color=hsv(0, 0, .8))
-Text('ESC  -  Quit', parent=title_ui, position=(0, -.31), origin=(0, 0), scale=1.0, color=hsv(0, 0, .6))
+Text('WANDERER', parent=title_ui, position=(.45, .3), origin=(0, 0), scale=5, color=hsv(195, .35, 1))
+Text('T H E   A B Y S S', parent=title_ui, position=(.45, .19), origin=(0, 0), scale=2.2, color=hsv(48, .5, 1))
+title_cont = mk_button(title_ui, 'CONTINUE', .45, .04, lambda: load_game())
+mk_button(title_ui, 'NEW JOURNEY', .45, -.04, lambda: (setattr(G, 'page', 0), show_story()))
+mk_button(title_ui, 'SETTINGS', .45, -.12, lambda: open_settings())
+mk_button(title_ui, 'EXIT', .45, -.2, lambda: application.quit())
+Text('ENTER new   C continue   ESC quit', parent=title_ui, position=(.45, -.3), origin=(0, 0), scale=.8, color=hsv(0, 0, .55))
 story_ui = make_panel(.85)
 story_text = Text('', parent=story_ui, position=(0, .05), origin=(0, 0), scale=1.3, color=hsv(0, 0, .95))
 Text('press ENTER', parent=story_ui, position=(0, -.3), origin=(0, 0), scale=.9, color=hsv(0, 0, .55))
 pause_ui = make_panel(.6)
-Text('PAUSED', parent=pause_ui, position=(0, .12), origin=(0, 0), scale=3, color=hsv(0, 0, 1))
-Text('ESC / P - resume        Q - save and quit', parent=pause_ui, position=(0, 0), origin=(0, 0), scale=1.2, color=hsv(0, 0, .85))
+Text('PAUSED', parent=pause_ui, position=(0, .2), origin=(0, 0), scale=3, color=hsv(0, 0, 1))
+mk_button(pause_ui, 'RESUME', 0, .06, lambda: toggle_pause())
+mk_button(pause_ui, 'SETTINGS', 0, -.02, lambda: open_settings())
+mk_button(pause_ui, 'SAVE AND QUIT', 0, -.1, lambda: (autosave(), application.quit()))
+Text('ESC / P resume     Q save and quit', parent=pause_ui, position=(0, -.2), origin=(0, 0), scale=.8, color=hsv(0, 0, .6))
+
+settings_ui = make_panel(.82)
+Text('SETTINGS', parent=settings_ui, position=(0, .4), origin=(0, 0), scale=2.6, color=hsv(195, .35, 1))
+_sliders = []
+
+def _mk_slider(key, label, lo, hi, y, step=0):
+    sl = Slider(lo, hi, default=SET[key], step=step, text=label, dynamic=True, parent=settings_ui, x=-.12, y=y)
+    sl.label.scale = 1.1
+    sl.bg.color = hsv(200, .25, .45)
+    sl.knob.color = hsv(190, .5, 1)
+
+    def changed():
+        SET[key] = sl.value
+        apply_settings()
+    sl.on_value_changed = changed
+    _sliders.append(sl)
+
+Text('AUDIO', parent=settings_ui, position=(-.6, .3), origin=(-.5, 0), scale=1.1, color=hsv(48, .5, 1))
+_mk_slider('master', 'Master volume', 0, 1, .25)
+_mk_slider('music', 'Music', 0, 1, .19)
+_mk_slider('sfx', 'Sound effects', 0, 1, .13)
+Text('CONTROLS', parent=settings_ui, position=(-.6, .06), origin=(-.5, 0), scale=1.1, color=hsv(48, .5, 1))
+_mk_slider('sens', 'Mouse sensitivity', .3, 2.5, .01)
+_mk_slider('fov', 'Field of view', 70, 110, -.05, 1)
+Text('GRAPHICS', parent=settings_ui, position=(-.6, -.12), origin=(-.5, 0), scale=1.1, color=hsv(48, .5, 1))
+
+def _toggle(key):
+    if key == 'quality':
+        order = ['low', 'medium', 'high']
+        SET['quality'] = order[(order.index(SET['quality']) + 1) % 3] if SET['quality'] in order else 'medium'
+    else:
+        SET[key] = not SET[key]
+    apply_settings()
+
+_tbtn = {}
+for _i, (_key, _lbl) in enumerate((('quality', 'Graphics quality'), ('fullscreen', 'Fullscreen'), ('fps', 'FPS counter'), ('visor', 'Helmet visor'))):
+    _tbtn[_key] = mk_button(settings_ui, '', -.2 + .4 * (_i % 2), -.19 - .08 * (_i // 2), (lambda k=_key: _toggle(k)), w=.38)
+    _tbtn[_key].lbl = _lbl
+Text('(graphics quality applies the next time you land on a planet)', parent=settings_ui, position=(0, -.37), origin=(0, 0), scale=.75, color=hsv(0, 0, .55))
+mk_button(settings_ui, 'BACK', 0, -.44, lambda: close_settings(), w=.3)
+
+def refresh_settings_ui():
+    for k, b in _tbtn.items():
+        v = SET[k]
+        b.text = '%s:  %s' % (b.lbl, v.upper() if isinstance(v, str) else ('ON' if v else 'OFF'))
+        b.text_color = hsv(190, .2, 1)
+
+def apply_settings():
+    try:
+        window.fullscreen = bool(SET['fullscreen'])
+    except Exception:
+        pass
+    try:
+        window.fps_counter.enabled = bool(SET['fps'])
+    except Exception:
+        pass
+    if visor:
+        visor.enabled = bool(SET['visor']) and G.mode == 'surface'
+    refresh_settings_ui()
+    save_settings()
+
+def open_settings():
+    G.settings_from = 'title' if title_ui.enabled else ('pause' if pause_ui.enabled else None)
+    title_ui.enabled = pause_ui.enabled = False          # hide (and disable) the menu underneath
+    settings_ui.enabled = True
+    refresh_settings_ui()
+
+def close_settings():
+    settings_ui.enabled = False
+    src = getattr(G, 'settings_from', None)
+    if src == 'title' and G.mode == 'title':
+        title_ui.enabled = True
+    elif src == 'pause' and G.paused:
+        pause_ui.enabled = True
 dead_ui = make_panel(.7)
 Text('SIGNAL LOST', parent=dead_ui, position=(0, .1), origin=(0, 0), scale=3.2, color=hsv(0, .8, 1))
 Text('Your suit reboots from the last beacon...\nPress R to wake up at your ship', parent=dead_ui,
@@ -312,6 +507,9 @@ def do_fade(dur=1.0):
     fade.animate_color(hsv(0, 0, 0, 0), duration=dur)
 
 def objective():
+    if G.system != 0:
+        return ('Uncharted system %s - you came through a black hole.\n'
+                'Explore and refuel. The BLACK HOLE marker leads onward; every %dth jump brings you home.' % (G.sysinfo['name'], N_SYSTEMS))
     if not G.repaired:
         return ('Scavenge scrap from the wreckage and repair the ship (%d/8).\n'
                 'Stand next to the ship and press E.' % G.scrap)
@@ -332,6 +530,8 @@ viewmodel = Entity(parent=camera, model=MD.viewmodel_mesh(), double_sided=True, 
 muzzle = Entity(parent=viewmodel, model='sphere', position=MD.VM_MUZZLE, scale=.07, color=hsv(185, .4, 1), enabled=False)
 VM = types.SimpleNamespace(rec=0.0, flash=0.0, lx=0.0, ly=0.0, hit=0.0)
 vignette = Entity(parent=camera.ui, model='quad', texture=VIGN_TEX, scale=(window.aspect_ratio * 1.02, 1.02), z=1.9) if VIGN_TEX else None
+visor = Entity(parent=camera.ui, model='quad', texture=VISOR_TEX, scale=(window.aspect_ratio * 1.01, 1.01), z=1.85, enabled=False) if VISOR_TEX else None
+warp_fx = Entity(parent=camera.ui, model='quad', scale=(4, 2.5), color=hsv(270, .5, 1, 0), z=-4)
 
 flames = []
 for _pos, _rot, _r, _kind in (((0, 0, -14.7), (0, 180, 0), 1.35, 'rear'), ((-6.4, -.2, -14.2), (0, 180, 0), 1.3, 'rear'),
@@ -423,32 +623,82 @@ def update_map(x, z, yaw, ship_x, ship_z):
 # ----------------------------------------------------------------------------- space scene
 space_root = Entity(enabled=False)
 
+G.ship_mesh = {False: MD.ship_mesh(False), True: MD.ship_mesh(True)}
+ship_vis.model = MD.ship_mesh(False)              # own copy: a mesh can only belong to one entity
+
 def build_space():
-    G.ship_mesh = {False: MD.ship_mesh(False), True: MD.ship_mesh(True)}
-    ship_vis.model = MD.ship_mesh(False)          # own copy: a mesh can only belong to one entity
+    """(re)build the current star system: sun, orbiting planets + orbit lines, moons, black hole, Earth (home only)"""
+    for c in list(space_root.children):
+        destroy(c)
+    G.pmesh, G.rmesh, G.moons, G.pl_e = {}, {}, [], {}
+    info = G.sysinfo
     for pid, P in PLANETS.items():
-        sd = (SUN_POS - PL_V[pid]).normalized()
-        m = MD.planet_mesh(P['style'], P['base'], P['alt'], P['seed'], sd)
-        G.pmesh[pid] = m
-        Entity(parent=space_root, model=m, position=P['pos'], scale=P['r'] * 2, double_sided=True)
-        Entity(parent=space_root, model='sphere', position=P['pos'], scale=P['r'] * 2.12, color=hsv(P['base'][0], .5, 1, .13))
+        m = MD.planet_mesh(P['style'], P['base'], P['alt'], P['seed'], (0, 0, 1))   # lit side = +z, turned to face the sun
+        e = Entity(parent=space_root, model=m, scale=P['r'] * 2, double_sided=True)
+        glow = Entity(parent=space_root, model='sphere', scale=P['r'] * 2.12, color=hsv(P['base'][0], .5, 1, .13))
+        ring = None
         if P.get('rings'):
-            rm = MD.ring_mesh(P['rings'])
-            G.rmesh[pid] = rm
-            Entity(parent=space_root, model=rm, position=P['pos'], scale=P['r'], double_sided=True,
-                   rotation=(P['tilt'][0], 0, P['tilt'][1]))
+            ring = Entity(parent=space_root, model=MD.ring_mesh(P['rings']), scale=P['r'], double_sided=True,
+                          rotation=(P['tilt'][0], 0, P['tilt'][1]))
+        G.pl_e[pid] = (e, glow, ring)
+        R_, ph, inc = P['orbit']
+        Entity(parent=space_root, model=MD.orbit_line(R_, inc), color=hsv(P['base'][0], .35, .9, .28))
         for m_i in range(P['moons']):
-            e = Entity(parent=space_root, model=MD.planet_mesh('moon', (0, 0, .5), (0, 0, .5), 7 + m_i, (.5, .3, .8), 20),
-                       scale=P['r'] * (.36 + .12 * m_i), double_sided=True)
-            G.moons.append(dict(e=e, c=PL_V[pid], rad=P['r'] * (1.9 + .7 * m_i), sp=.05 / (1 + m_i), ph=m_i * 2.1))
-    for sc, a in ((5000, 1), (7500, .16), (11000, .08)):
-        Entity(parent=space_root, model='sphere', position=SUN_POS, scale=sc, color=hsv(48, .25, 1, a))
-    sd = (SUN_POS - EARTH_POS).normalized()
-    G.pmesh['earth'] = MD.planet_mesh('earth', (212, .8, .75), (105, .55, .55), 9, sd, 44)
-    Entity(parent=space_root, model=G.pmesh['earth'], position=EARTH_POS, scale=EARTH_R * 2, double_sided=True)
-    Entity(parent=space_root, model='sphere', position=EARTH_POS, scale=EARTH_R * 2.1, color=hsv(0, 0, 1, .22))
-    Entity(parent=space_root, model='sphere', position=EARTH_POS, scale=EARTH_R * 9, color=hsv(205, .7, 1, .10))
-    G.dome = star_dome(space_root, 100000, 420, 260, 77)
+            me = Entity(parent=space_root, model=MD.planet_mesh('moon', (0, 0, .5), (0, 0, .5), 7 + m_i, (0, 0, 1), 20),
+                        scale=P['r'] * (.36 + .12 * m_i), double_sided=True)
+            G.moons.append(dict(e=me, pid=pid, rad=P['r'] * (1.9 + .7 * m_i), sp=.05 / (1 + m_i), ph=m_i * 2.1))
+    sh, ss = info['sun']
+    Entity(parent=space_root, model='sphere', position=SUN_POS, scale=SUN_R * 2, color=hsv(sh, ss * .6, 1))
+    for sc, a in ((2.5, .35), (4.2, .14), (6.5, .06)):
+        Entity(parent=space_root, model='sphere', position=SUN_POS, scale=SUN_R * sc, color=hsv(sh, ss, 1, a))
+    G.earth_e = None
+    if G.system == 0:
+        G.earth_e = Entity(parent=space_root, model=MD.planet_mesh('earth', (212, .8, .75), (105, .55, .55), 9, (0, 0, 1), 44),
+                           position=EARTH_POS, scale=EARTH_R * 2, double_sided=True)
+        G.earth_e.look_at(SUN_POS)
+        Entity(parent=space_root, model='sphere', position=EARTH_POS, scale=EARTH_R * 2.1, color=hsv(0, 0, 1, .22))
+        Entity(parent=space_root, model='sphere', position=EARTH_POS, scale=EARTH_R * 9, color=hsv(205, .7, 1, .10))
+    # black hole: dark core, glowing accretion disk, lensing halo, purple haze
+    G.bh_e = Entity(parent=space_root, position=info['bh'])
+    Entity(parent=G.bh_e, model='sphere', scale=BH_R * 2, color=color.black)
+    G.bh_disk = Entity(parent=G.bh_e, model=MD.ring_disk(BH_R * 1.5, BH_R * 6, 35, 285), double_sided=True, rotation=(14, 0, 9))
+    halo_p = Entity(parent=G.bh_e, billboard=True)
+    Entity(parent=halo_p, model=MD.ring_disk(BH_R * 1.02, BH_R * 1.7, 210, 265, rings=4), rotation_x=90, double_sided=True)
+    for sc, a in ((10, .08), (22, .04)):
+        Entity(parent=G.bh_e, model='sphere', scale=BH_R * sc, color=hsv(275, .6, .8, a))
+    G.dome = star_dome(space_root, 100000, 420, 260, 77 + G.system)
+    update_space_bodies()
+
+def update_orbits():
+    for k, P in PLANETS.items():
+        PL_V[k] = orbit_pos(P, G.t)
+
+def update_space_bodies():
+    for pid, (e, glow, ring) in G.pl_e.items():
+        p = PL_V[pid]
+        e.position = glow.position = p
+        e.look_at(SUN_POS)
+        if ring:
+            ring.position = p
+    for m in G.moons:
+        a = G.t * m['sp'] + m['ph']
+        m['e'].position = PL_V[m['pid']] + Vec3(math.cos(a), .15 * math.sin(a * .5), math.sin(a)) * m['rad']
+        m['e'].look_at(SUN_POS)
+    if G.bh_disk:
+        G.bh_disk.rotation_y += time.dt * 12
+
+def set_system(idx):
+    """switch the whole universe to star system #idx (planets, surfaces, skies, space scene, markers)"""
+    D = make_system(idx)
+    G.system, G.sysinfo = idx, D
+    PLANETS.clear(); PLANETS.update(D['planets'])
+    SURF.clear(); SURF.update(D['surf'])
+    SKY.clear(); SKY.update(D['sky'])
+    PL_V.clear()
+    G.bh_disk = None
+    update_orbits()
+    build_space()
+    rebuild_markers()
 
 def set_space_env():
     c = hsv(240, .6, .035)
@@ -456,7 +706,7 @@ def set_space_env():
     set_fog(c, 9e6, 1e7)
     camera.clip_plane_near = .25
     camera.clip_plane_far = 150000
-    camera.fov = 90
+    camera.fov = SET['fov'] + 2
     fit_cockpit()
     G.abyss = False
 
@@ -470,6 +720,8 @@ def make_ship(parent, S, x, z, wrecked, yaw=-35.0):
     return e
 
 def build_surface(pid, ship_at=None):
+    CELL = Q()['cell']          # terrain grid size depends on the graphics quality
+    dq = Q()['decor']
     cfg = SURF[pid]
     S = types.SimpleNamespace(pid=pid, cfg=cfg, pickups=[], creatures=[], obst=[], lava=[], smoke=[], proj=[], poi=[],
                               clouds=[], parts=[], forests=[], ship=None, ship_x=None, ship_z=None, ship_yaw=0.0,
@@ -635,7 +887,7 @@ def build_surface(pid, ship_at=None):
         return (h + rng.uniform(-8, 8), s, v * rng.uniform(.75, 1.15))
 
     kind = cfg['decor']
-    for _ in range(int(900 * KS * KS)):
+    for _ in range(int(900 * KS * KS * dq)):
         x, z = rpos(6, HALF - 30)
         y = gy(x, z)
         if kind == 'grass':
@@ -672,7 +924,8 @@ def build_surface(pid, ship_at=None):
         S.sky.setFogOff()
     except Exception:
         pass
-    Entity(parent=S.sky, model=MD.dome_mesh(cfg['sky'], cfg['zen'], cfg['grd']), scale=2400, double_sided=True)
+    neb = ((cfg['zen'][0] + 45) % 360, .55, .75 if cfg['stars'] else .35)
+    Entity(parent=S.sky, model=MD.dome_mesh(cfg['sky'], cfg['zen'], cfg['grd'], nebula=neb), scale=2400, double_sided=True)
     if cfg['stars']:
         star_dome(S.sky, 800, 220, 4, 5)
     if cfg['sun']:
@@ -685,10 +938,14 @@ def build_surface(pid, ship_at=None):
         hl = math.hypot(v.x, v.z) or 1
         el = math.radians(17 + 22 * idx)
         dirv = Vec3(v.x / hl * math.cos(el), math.sin(el), v.z / hl * math.cos(el))
-        diam = 2 * 640 * math.tan(math.atan(PLANETS[op]['r'] / d)) * mult
-        e = Entity(parent=S.sky, model=G.pmesh[op], position=dirv * 640, scale=diam, double_sided=True)
-        if op in G.rmesh:
-            Entity(parent=e, model=G.rmesh[op], scale=.5, double_sided=True, rotation=(PLANETS[op]['tilt'][0], 0, PLANETS[op]['tilt'][1]))
+        diam = min(300.0, 2 * 640 * math.tan(math.atan(PLANETS[op]['r'] / d)) * mult * 1.8)   # never so big that we end up inside it
+        OP = PLANETS[op]
+        e = Entity(parent=S.sky, model=MD.planet_mesh(OP['style'], OP['base'], OP['alt'], OP['seed'], (0, 0, 1), 26),
+                   position=dirv * 640, scale=diam, double_sided=True)
+        e.look_at(Vec3(.45, .4, .8) * 700 if cfg['sun'] else Vec3(0, 0, 0))
+        if OP.get('rings'):
+            Entity(parent=S.sky, model=MD.ring_mesh(OP['rings']), position=dirv * 640, scale=diam * .5, double_sided=True,
+                   rotation=(OP['tilt'][0], 0, OP['tilt'][1]))
     for (mx, my, mz, ms) in {'verdis': [(-.5, .45, .6, 46), (.3, .3, -.9, 30)], 'glacia': [(-.6, .35, -.7, 40)]}.get(pid, []):
         Entity(parent=S.sky, model=MD.planet_mesh('moon', (0, 0, .5), (0, 0, .5), 11, (.5, .3, .8), 18),
                position=Vec3(mx, my, mz).normalized() * 600, scale=ms, double_sided=True)
@@ -709,7 +966,7 @@ def build_surface(pid, ship_at=None):
 
     # ---- flora / rocks
     flora = cfg['flora']
-    for _ in range(int(60 * KS * KS)):
+    for _ in range(int(60 * KS * KS * dq)):
         x, z = rpos(24, HALF - 40)
         y = gy(x, z)
         if flora == 'spire' or flora == 'basalt':
@@ -738,13 +995,39 @@ def build_surface(pid, ship_at=None):
             Entity(parent=root, model='cube', position=(x, y + h / 2, z), scale=(.18, h, .18), color=hsv(270, .5, .25))
             Entity(parent=root, model='sphere', position=(x, y + h, z), scale=rng.uniform(.6, 1.2), color=hsv(rng.choice([170, 300, 190]), .7, 1))
             S.obst.append((x, z, .4))
-    for _ in range(int(45 * KS * KS)):
+    # jagged rocks, big outcrops / mesas, alien plants and glowing mushrooms (baked into a few meshes)
+    rmb = MB()
+    g0_ = cfg['ground']
+    rcol = (g0_[0] + 6, g0_[1] * .55, g0_[2] * .62)
+    rcol2 = (g0_[0] + 12, g0_[1] * .6, g0_[2] * .5)
+    for _ in range(int(55 * KS * KS * dq)):
         x, z = rpos(18, HALF - 40)
-        sz = rng.uniform(1.5, 4)
-        Entity(parent=root, model='cube', position=(x, gy(x, z) + sz * .3, z), scale=(sz, sz * .7, sz * rng.uniform(.8, 1.3)),
-               rotation=(rng.uniform(-10, 10), rng.uniform(0, 90), rng.uniform(-10, 10)),
-               color=hsv(cfg['ground'][0], cfg['ground'][1] * .5, cfg['ground'][2] * rng.uniform(.4, .7)))
-        S.obst.append((x, z, sz * .6))
+        sz = rng.uniform(1.0, 4.2)
+        MD.rock(rmb, x, gy(x, z), z, sz, rcol, rng, rng.uniform(.5, 1.3))
+        S.obst.append((x, z, sz * .75))
+    for _ in range(int(16 * KS * dq)):
+        x, z = rpos(45, HALF - 60)
+        sz = rng.uniform(5, 12)
+        MD.rock(rmb, x, gy(x, z), z, sz, rcol2, rng, rng.uniform(1.7, 3.4))
+        S.obst.append((x, z, sz * .8))
+        for _k in range(rng.randint(2, 4)):
+            a = rng.uniform(0, math.tau)
+            rx, rz = x + math.cos(a) * sz * 1.3, z + math.sin(a) * sz * 1.3
+            s2 = rng.uniform(1.5, 4)
+            MD.rock(rmb, rx, gy(rx, rz), rz, s2, rcol, rng, rng.uniform(.6, 1.6))
+            S.obst.append((rx, rz, s2 * .7))
+    Entity(parent=root, model=rmb.mesh(), double_sided=True)
+    pmb = MB()
+    lush = dict(grass=1.0, spores=1.0, dry=.3, embers=.25, ice=.15).get(cfg['decor'], .5)
+    leaf = dict(grass=165, spores=215, dry=45, embers=18, ice=195).get(cfg['decor'], 170)
+    for _ in range(int(170 * KS * KS * lush * dq)):
+        x, z = rpos(10, HALF - 40)
+        MD.alien_plant(pmb, x, gy(x, z), z, rng, leaf)
+        if rng.random() < .45:
+            for _k in range(rng.randint(2, 4)):
+                mx, mz = x + rng.uniform(-1.6, 1.6), z + rng.uniform(-1.6, 1.6)
+                MD.glow_shroom(pmb, mx, gy(mx, mz), mz, rng, 28 if cfg['decor'] != 'ice' else 190)
+    Entity(parent=root, model=pmb.mesh(), double_sided=True)
 
     # ---- forests (each planet has two different kinds, with their own wildlife)
     for ftype in cfg['forests']:
@@ -846,6 +1129,24 @@ def build_surface(pid, ship_at=None):
     scatter('o2', cfg['o2'], 40, 170 * KS, poi[:2])
     scatter('food', cfg['food'], 40, 170 * KS, poi[2:])
 
+    # ---- props: supply crates around the landing pad and landmarks, wreck debris next to the salvage
+    prmb = MB()
+    for i in range(9):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(15, 28)
+        x, z = math.cos(a) * r, math.sin(a) * r
+        MD.crate(prmb, x, gy(x, z), z, rng.uniform(.7, 1.2), rng.uniform(0, 90), rng)
+        S.obst.append((x, z, .9))
+    for px, pz in S.poi:
+        for _k in range(2):
+            x, z = px + rng.uniform(-9, 9), pz + rng.uniform(-9, 9)
+            MD.crate(prmb, x, gy(x, z), z, rng.uniform(.6, 1.0), rng.uniform(0, 90), rng)
+    for p in S.pickups:
+        if p.kind == 'scrap':
+            x, z = p.x + rng.uniform(-3, 3), p.z + rng.uniform(-3, 3)
+            MD.debris(prmb, x, gy(x, z), z, rng)
+    Entity(parent=root, model=prmb.mesh(), double_sided=True)
+
     if pid == 'umbra':
         dx, dz = 70, 55
         d = Entity(parent=root, position=(dx, gy(dx, dz), dz), rotation=(0, 20, 10))
@@ -926,7 +1227,7 @@ def build_surface(pid, ship_at=None):
                 S.smoke.append(sm)
 
     # ---- player (on foot) start
-    S.px, S.pz = 3.0, -4.0
+    S.px, S.pz = -6.0, -12.0            # clear of the parked ship's wings (span ~31 m)
     S.py = gy(S.px, S.pz)
     S.vx = S.vz = S.vy = 0.0
     S.bob = 0.0
@@ -962,7 +1263,7 @@ def flight_reset(yaw=None, pitch=None):
 HELP = {
     'surface': 'WASD move   SHIFT sprint   SPACE jump   LMB pulse   E ship   M map   ESC pause',
     'atmo': 'MOUSE steer   W/S/A/D fly   SPACE up   CTRL down   SHIFT boost   hold RMB look around   V view   E exit (landed)   M map',
-    'space': 'MOUSE steer   WASD thrust   SPACE up   CTRL down   SHIFT boost/warp   hold RMB look around   V view   E descend',
+    'space': 'MOUSE steer   WASD thrust   SPACE up   CTRL down   SHIFT boost/warp   hold RMB look around   V view   E descend   (beware the sun and black holes)',
 }
 
 def apply_mode_ui():
@@ -971,6 +1272,8 @@ def apply_mode_ui():
     cockpit.enabled = flying and G.view == 'cockpit'
     ship_vis.enabled = flying and G.view == 'third'
     viewmodel.enabled = (m == 'surface')
+    if visor:
+        visor.enabled = (m == 'surface') and bool(SET['visor'])
     map_root.enabled = m in ('surface', 'atmo')
     bar_fuel.show(m in ('space', 'atmo'))
     cross.enabled = (m == 'surface')
@@ -985,7 +1288,7 @@ def apply_mode_ui():
 def autosave():
     try:
         with open(SAVE_PATH, 'w') as f:
-            json.dump(dict(planet=G.planet, hp=G.hp, o2=G.o2, food=G.food, fuel=G.fuel, scrap=G.scrap, fuelc=G.fuelc,
+            json.dump(dict(system=G.system, planet=G.planet, hp=G.hp, o2=G.o2, food=G.food, fuel=G.fuel, scrap=G.scrap, fuelc=G.fuelc,
                            coil=G.coil, coil_inst=G.coil_inst, repaired=G.repaired, taken=sorted(G.taken), t=G.t), f)
     except Exception:
         pass
@@ -994,10 +1297,10 @@ def set_env(pid, near=.1):
     cfg = SURF[pid]
     c = hsv(*cfg['sky'])
     window.color = c
-    set_fog(c, cfg['fog'][0] * 1.3, cfg['fog'][1] * 1.3)
+    set_fog(c, cfg['fog'][0] * 1.3 * Q()['fog'], cfg['fog'][1] * 1.3 * Q()['fog'])
     camera.clip_plane_near = near
     camera.clip_plane_far = 1500
-    camera.fov = 88
+    camera.fov = SET['fov']
 
 def ui_off():
     for p in (title_ui, story_ui, pause_ui, dead_ui, end_ui):
@@ -1086,13 +1389,13 @@ def board_ship():
 def exit_ship():
     S = G.S
     yr = math.radians(S.ship_yaw)
-    S.px, S.pz = S.ship_x + math.cos(yr) * 12, S.ship_z - math.sin(yr) * 12
+    S.px, S.pz = S.ship_x + math.cos(yr) * 19, S.ship_z - math.sin(yr) * 19     # step out past the wing tip
     S.py = S.gy(S.px, S.pz)
     S.vx = S.vz = S.vy = 0.0
     if S.ship:
         S.ship.enabled = True
     G.mode = 'surface'
-    camera.fov = 88
+    camera.fov = SET['fov']
     camera.clip_plane_near = .1
     G.pitch = 0
     reset_rig()
@@ -1121,6 +1424,8 @@ def new_game():
     G.coil = G.coil_inst = G.repaired = False
     G.taken = set()
     G.t = 0.0
+    if G.system != 0:
+        set_system(0)
     land('ash', first=True)
 
 def load_game():
@@ -1131,24 +1436,32 @@ def load_game():
         G.scrap, G.fuelc = d['scrap'], d['fuelc']
         G.coil, G.coil_inst, G.repaired = d['coil'], d['coil_inst'], d['repaired']
         G.taken, G.t = set(d['taken']), d['t']
-        land(d['planet'])
+        if d.get('system', 0) != G.system:
+            set_system(d.get('system', 0))
+        land(d['planet'] if d['planet'] in PLANETS else list(PLANETS)[0])
     except Exception:
         new_game()
 
 def show_title():
     G.mode = 'title'
     cleanup_surface()
+    if G.system != 0:
+        set_system(0)
+    settings_ui.enabled = False
     hud.enabled = False
     for p in (story_ui, pause_ui, dead_ui, end_ui):
         p.enabled = False
     title_ui.enabled = True
     title_cont.enabled = os.path.exists(SAVE_PATH)
     mouse.locked = False
+    G.descent = G.swallow = 0.0
     cockpit.enabled = ship_vis.enabled = viewmodel.enabled = False
+    if visor:
+        visor.enabled = False
     reset_rig()
     space_root.enabled = True
     set_space_env()
-    camera.fov = 70
+    camera.fov = 60
     G.orbit = 0.0
     apply_mode_ui()
 
@@ -1172,6 +1485,7 @@ def toggle_view():
 def toggle_pause():
     G.paused = not G.paused
     pause_ui.enabled = G.paused
+    settings_ui.enabled = False
     mouse.locked = not G.paused
     if G.paused:
         autosave()
@@ -1181,7 +1495,7 @@ def damage(a, flash=False):
     if flash:
         screen_flash(0, .9, .8, .4)
         G.shake = max(G.shake, .5)
-    if G.hp <= 0 and G.mode in ('surface', 'atmo'):
+    if G.hp <= 0 and G.mode in ('surface', 'atmo', 'space'):
         die()
 
 def die():
@@ -1190,6 +1504,8 @@ def die():
     mouse.locked = False
     hud.enabled = False
     cockpit.enabled = ship_vis.enabled = viewmodel.enabled = False
+    if visor:
+        visor.enabled = False
     map_root.enabled = False
     dead_ui.enabled = True
 
@@ -1204,6 +1520,8 @@ def win():
     mouse.locked = False
     hud.enabled = False
     cockpit.enabled = ship_vis.enabled = viewmodel.enabled = False
+    if visor:
+        visor.enabled = False
     end_ui.enabled = True
     m = int(G.t // 60)
     end_text.text = ('EARTH.\n\nThe blue light fills the cockpit.\nYou carried the silence of eleven years across the Abyss -\nand you made it home.\n\n'
@@ -1328,8 +1646,8 @@ def interact():
 # ----------------------------------------------------------------------------- per-frame logic
 def look():
     if mouse.locked:
-        G.yaw += mouse.velocity[0] * 40
-        G.pitch = cl(G.pitch - mouse.velocity[1] * 40, -89, 89)
+        G.yaw += mouse.velocity[0] * 40 * SET['sens']
+        G.pitch = cl(G.pitch - mouse.velocity[1] * 40 * SET['sens'], -89, 89)
 
 def dust_spawn(S, n, x, z, radius, speed, y=None):
     g = S.cfg['ground']
@@ -1376,7 +1694,7 @@ def flight_look():
     """mouse steers the ship;  hold RIGHT MOUSE to turn your head / orbit the chase camera instead"""
     if not mouse.locked:
         return
-    mx, my = mouse.velocity[0] * 40, mouse.velocity[1] * 40
+    mx, my = mouse.velocity[0] * 40 * SET['sens'], mouse.velocity[1] * 40 * SET['sens']
     if held_keys['right mouse']:
         lim = 180 if G.view == 'third' else 150
         G.hyaw = cl(G.hyaw + mx * 1.4, -lim, lim)
@@ -1694,7 +2012,7 @@ def surface_update(dt):
     vm_update(dt, sway, bob + S.land_dip * .5)
     dust_update(S, dt)
     engine_sound(0)
-    camera.fov = lerp(camera.fov, 88 + (12 if sprint and speed > 8 else 0), min(1, dt * 6))
+    camera.fov = lerp(camera.fov, SET['fov'] + (12 if sprint and speed > 8 else 0), min(1, dt * 6))
     G.fire_cd = max(0, G.fire_cd - dt)
     stats_update(dt, sprint, moving)
     creatures_update(dt)
@@ -1832,7 +2150,7 @@ def atmo_update(dt):
     rig.position = S.pp + Vec3(0, 1.9, 0)
     vis_pitch = 0.0 if S.landed else cl(-S.pv.y * .7 + f * 6, -20, 20)     # nose up when climbing, dips when pushing forward
     flight_camera(dt, S.pv, vis_pitch, G.pitch - G.spitch, 1.0, .1)
-    camera.fov = lerp(camera.fov, 90, min(1, dt * 3))
+    camera.fov = lerp(camera.fov, SET['fov'] + 2, min(1, dt * 3))
     flames_update(rear_th, down_th)
     engine_sound(max(rear_th * .7, down_th, S.spool * .5))
     dust_update(S, dt)
@@ -1850,7 +2168,94 @@ def nearest_planet(pos):
             best, bd = pid, d
     return best, bd
 
+def start_descent(pid):
+    G.descent, G.descent_pid, G.orbit_pid = 3.4, pid, None
+    toast('Beginning descent to %s...' % PLANETS[pid]['name'], 3)
+    play(SND.lift, .7, .8)
+
+def descent_update(dt):
+    """short cinematic: the ship dives at the planet, heats up and shakes, then you take over in the atmosphere"""
+    G.descent -= dt
+    pid = G.descent_pid
+    c, P = PL_V[pid], PLANETS[pid]
+    d = c - G.spos
+    dist = d.length()
+    dn = d / max(dist, .001)
+    spd = max(60.0, (dist - P['r']) * 1.3)
+    G.spos = G.spos + dn * min(spd * dt, max(0.0, dist - P['r'] - 25))
+    G.vel = dn * spd
+    G.yaw = math.degrees(math.atan2(dn.x, dn.z))
+    G.pitch = cl(-math.degrees(math.asin(cl(dn.y, -1, 1))) + 12, -89, 89)
+    k = 1 - G.descent / 3.4
+    G.shake = max(G.shake, .15 + .5 * k)
+    heat.color = hsv(20, .9, 1, .25 * k * (.7 + .3 * math.sin(G.t * 20)))
+    rig.position = G.spos
+    flight_camera(dt, G.vel, G.pitch, 0.0, .25, .1)
+    flames_update(1.5, 0)
+    engine_sound(1.3, True)
+    camera.fov = lerp(camera.fov, SET['fov'] + 22, min(1, dt * 2))
+    G.dome.position = G.spos
+    update_space_bodies()
+    if G.descent < .5:
+        fade.color = hsv(30, .3, 1, (.5 - G.descent) * 2)
+    if G.descent <= 0:
+        G.descent = 0.0
+        heat.color = hsv(20, .9, 1, 0)
+        fade.color = hsv(0, 0, 0, 0)
+        enter_atmo(pid)
+
+def start_swallow():
+    G.swallow, G.spin = 4.5, 0.0
+    toast('EVENT HORIZON - the black hole is swallowing the ship!', 4.5, hsv(285, .6, 1))
+    play(SND.thud, 1.0, .5)
+
+def swallow_update(dt):
+    G.swallow -= dt
+    k = 1 - G.swallow / 4.5
+    bh = G.sysinfo['bh']
+    G.spos = G.spos + (bh - G.spos) * min(1, dt * 1.5)
+    G.vel = Vec3(0, 0, 0)
+    G.spin += dt * (80 + 900 * k * k)
+    rig.position = G.spos
+    flight_camera(dt, G.vel, G.pitch, 0.0, .25, .1)
+    rig.rotation_z = G.roll + G.spin
+    G.shake = .6 + k
+    camera.fov = lerp(camera.fov, 150, min(1, dt * 1.2))
+    warp_fx.color = hsv(275 - 60 * k, .7 * (1 - k), .3 + .7 * k, min(1, k * 1.15))
+    engine_sound(1.5 + k, True)
+    G.dome.position = G.spos
+    update_space_bodies()
+    if G.swallow <= 0:
+        arrive_new_system()
+
+def arrive_new_system():
+    nxt = (G.system + 1) % N_SYSTEMS
+    set_system(nxt)
+    a = random.uniform(0, math.tau)
+    G.spos = Vec3(math.cos(a) * 10200, random.uniform(-500, 500), math.sin(a) * 10200)
+    G.vel = (SUN_POS - G.spos).normalized() * 260
+    d = (SUN_POS - G.spos).normalized()
+    flight_reset(math.degrees(math.atan2(d.x, d.z)), 0)
+    G.swallow, G.spin, G.wfx = 0.0, 0.0, 1.0
+    G.planet = list(PLANETS)[0]
+    G.orbit_pid = None
+    G.abyss = False
+    window.color = hsv(240, .6, .035)
+    camera.fov = SET['fov'] + 2
+    G.hp = max(5.0, G.hp)
+    if nxt == 0:
+        toast('You were spat out... into the HOME SYSTEM. Earth is out there.', 6, hsv(200, .5, 1))
+    else:
+        toast('Spat out into an unknown star system: %s' % G.sysinfo['name'], 6, hsv(285, .4, 1))
+    autosave()
+
 def space_update(dt):
+    if G.swallow > 0:
+        swallow_update(dt)
+        return
+    if G.descent > 0:
+        descent_update(dt)
+        return
     flight_look()
     f = held_keys['w'] - held_keys['s']
     r = held_keys['d'] - held_keys['a']
@@ -1894,7 +2299,7 @@ def space_update(dt):
         if boost:
             cap = 2600 if warp else 420
         d0 = G.spos.length()
-        if d0 > 8000 and not G.coil_inst:
+        if d0 > ABYSS_R and not G.coil_inst:
             cap = min(cap, 45)
         cap = min(cap, max(60, ds * .6))
         if thrust:
@@ -1904,7 +2309,7 @@ def space_update(dt):
             G.idle_t = 0
         else:
             G.idle_t += dt
-            if fuel_ok:
+            if fuel_ok and (G.sysinfo['bh'] - G.spos).length() > 7500:     # no braking inside a black hole's grip
                 G.vel = G.vel * (1 - cl(1.6 * dt, 0, 1))
         to = c - G.spos
         d = to.length()
@@ -1914,7 +2319,41 @@ def space_update(dt):
             G.vel = G.vel + to.normalized() * 18 * dt
             if G.vel.length() > 350:
                 G.vel = G.vel.normalized() * 350
+        # --- the sun: gravity, and heat that cooks the hull up close
+        tsun = SUN_POS - G.spos
+        dsun = tsun.length()
+        if dsun < SUN_R * 7:
+            G.vel = G.vel + tsun.normalized() * 70 * (SUN_R * 2 / max(dsun, SUN_R)) ** 2 * dt
+        if dsun < SUN_R * 2.8:
+            hk = 1 - (dsun - SUN_R) / (SUN_R * 1.8)
+            G.hp -= dt * 14 * hk
+            G.shake = max(G.shake, .3 * hk)
+            G.sun_warn -= dt
+            if G.sun_warn <= 0:
+                toast('HULL TEMPERATURE CRITICAL - get away from the sun!', 2.5, hsv(20, .9, 1))
+                G.sun_warn = 3
+        # --- black hole: very far out; pulls harder the closer you get; fighting it tears the hull
+        tbh = G.sysinfo['bh'] - G.spos
+        dbh = tbh.length()
+        if dbh < 7500:
+            pull = min(4200.0, 2600 * (900 / max(dbh, BH_R)) ** 2)
+            G.vel = G.vel + tbh.normalized() * pull * dt
+            if dbh < 3800:
+                G.shake = max(G.shake, .12 + .5 * (1 - dbh / 3800))
+                if thrust and dot(inp, tbh) < 0:
+                    G.hp -= dt * 6 * (3800 / max(dbh, 300)) ** .6
+                    G.bh_warn -= dt
+                    if G.bh_warn <= 0:
+                        toast('HULL STRESS - tidal forces are tearing the ship apart!', 2.5, hsv(285, .7, 1))
+                        G.bh_warn = 3
+            if dbh < BH_R * 1.15:
+                start_swallow()
+        if G.vel.length() > 3200:
+            G.vel = G.vel.normalized() * 3200
         G.spos = G.spos + G.vel * dt
+        if dsun < SUN_R + 60:
+            G.spos = SUN_POS - tsun.normalized() * (SUN_R + 60)
+            G.hp -= dt * 30
         for pid, PP in PLANETS.items():
             v = G.spos - PL_V[pid]
             dd = v.length()
@@ -1943,11 +2382,11 @@ def space_update(dt):
     flames_update(lvl, 0.0)
     engine_sound(max(.25, lvl * .8), True)
     sp = G.vel.length()
-    camera.fov = lerp(camera.fov, 130 if warp and sp > 800 else (102 if boost else 90), min(1, dt * 3))
+    camera.fov = lerp(camera.fov, 130 if warp and sp > 800 else (SET['fov'] + (14 if boost else 2)), min(1, dt * 3))
     G.dome.position = G.spos
-    for m in G.moons:
-        a = G.t * m['sp'] + m['ph']
-        m['e'].position = m['c'] + Vec3(math.cos(a), .15 * math.sin(a * .5), math.sin(a)) * m['rad']
+    update_space_bodies()
+    hk = cl(1 - ((SUN_POS - G.spos).length() - SUN_R) / (SUN_R * 1.8), 0, 1)
+    heat.color = hsv(20, .9, 1, .3 * hk * (.75 + .25 * math.sin(G.t * 14)))
     G.o2 = min(100, G.o2 + 6 * dt)
     G.food = max(0, G.food - .03 * dt)
     G.near = G.orbit_pid if orbiting else (pid_n if ds < 900 else None)
@@ -1959,14 +2398,14 @@ def space_update(dt):
     prompt_text.text = txt
     speed_text.text = '%d u/s%s%s' % (sp, '   WARP' if warp and sp > 800 else '', '' if fuel_ok else '   NO FUEL - DRIFTING')
     d0 = G.spos.length()
-    if d0 > 8000 and not G.abyss:
+    if d0 > ABYSS_R and not G.abyss:
         G.abyss = True
         window.color = hsv(0, 0, 0)
         toast('THE ABYSS. Nothing out here but the dark.' + ('' if G.coil_inst else ' Your drive cannot go further without a Warp Coil.'), 5)
-    elif d0 <= 8000 and G.abyss:
+    elif d0 <= ABYSS_R and G.abyss:
         G.abyss = False
         window.color = hsv(240, .6, .035)
-    if (G.spos - EARTH_POS).length() < EARTH_R * 3.2:
+    if G.system == 0 and (G.spos - EARTH_POS).length() < EARTH_R * 3.2:
         win()
 
 def update_markers():
@@ -1974,7 +2413,12 @@ def update_markers():
     fw, rt, up = camera.forward, camera.right, camera.up
     tx, ty = fov_tans()
     asp = window.aspect_ratio
-    items = [(k, PL_V[k], PLANETS[k]['name'], hsv(190, .4, 1)) for k in PLANETS] + [('earth', EARTH_POS, 'HOME - EARTH', hsv(210, .7, 1))]
+    items = [(k, PL_V[k], PLANETS[k]['name'], hsv(190, .4, 1)) for k in PLANETS]
+    items += [('sun', SUN_POS, 'SUN', hsv(40, .7, 1)), ('bh', G.sysinfo['bh'], 'BLACK HOLE', hsv(285, .6, 1))]
+    if G.system == 0:
+        items.append(('earth', EARTH_POS, 'HOME - EARTH', hsv(210, .7, 1)))
+    else:
+        markers['earth'].enabled = False
     for k, pos, name, col in items:
         m = markers[k]
         v = pos - cp
@@ -2010,17 +2454,30 @@ def hud_update(dt):
 
 def update():
     dt = min(time.dt, .05)
+    music_update(dt)
+    if G.wfx > 0:
+        G.wfx = max(0.0, G.wfx - dt * .6)
+        warp_fx.color = hsv(200, .3, 1, G.wfx)
+    elif G.swallow <= 0:
+        warp_fx.color = hsv(270, .5, 1, 0)
     if G.mode in ('title', 'story'):
-        G.orbit += dt * .05
-        c = PL_V['verdis']
-        rig.position = c + Vec3(math.sin(G.orbit), .25, math.cos(G.orbit)) * 1900
-        rig.look_at(c)
+        G.orbit += dt * .03
+        c = EARTH_POS
+        dirv = Vec3(math.sin(G.orbit), .15, math.cos(G.orbit)).normalized()
+        rig.position = c + dirv * (EARTH_R * 5.2)
+        side = Vec3(-math.cos(G.orbit), 0, math.sin(G.orbit))
+        aim = (c + side * (EARTH_R * 1.5) - rig.position).normalized()    # aim beside Earth: Earth left, menu right
+        rig.rotation = (-math.degrees(math.asin(cl(aim.y, -1, 1))), math.degrees(math.atan2(aim.x, aim.z)), 0)   # no roll
+        G.dome.position = rig.position
+        update_orbits()
+        update_space_bodies()
         engine_sound(0)
         return
     if G.mode in ('ending', 'dead') or G.paused:
         engine_sound(0)
         return
     G.t += dt
+    update_orbits()
     if G.mode == 'surface':
         surface_update(dt)
     elif G.mode == 'atmo':
@@ -2031,6 +2488,10 @@ def update():
         hud_update(dt)
 
 def input(key):
+    if settings_ui.enabled:
+        if key == 'escape':
+            close_settings()
+        return
     if G.mode == 'title':
         if key == 'enter':
             G.page = 0
@@ -2081,10 +2542,11 @@ def input(key):
     elif G.mode == 'space':
         if key == 'v':
             toggle_view()
-        elif key == 'e' and G.near:
-            enter_atmo(G.near)
+        elif key == 'e' and G.near and G.descent <= 0 and G.swallow <= 0:
+            start_descent(G.near)
 
 # ----------------------------------------------------------------------------- start
-build_space()
+set_system(0)
+apply_settings()
 show_title()
 app.run()
