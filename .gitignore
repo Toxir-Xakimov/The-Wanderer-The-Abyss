@@ -1,0 +1,13 @@
+# local Python environment + caches
+.venv/
+__pycache__/
+*.pyc
+
+# generated at runtime
+generated/
+wanderer_log.txt
+wanderer_save.json
+tools/shots/
+
+# old manual backups (git history replaces them)
+backup_before_new_models/
