@@ -66,7 +66,7 @@ namespace Wanderer
         void Update()
         {
             var kb = Keyboard.current; var mouse = Mouse.current;
-            if (kb == null || transferring || GameMenu.Paused) return;
+            if (kb == null || transferring || GameMenu.Blocked) return;
             float dt = Time.deltaTime;
             cooldown -= dt;
 

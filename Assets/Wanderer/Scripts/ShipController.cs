@@ -44,6 +44,9 @@ namespace Wanderer
         public float ceiling = 1900f;
 
         bool flying;
+        public bool Flying => flying;
+        bool cockpitView;                    // V: cockpit or chase camera
+        float spool;                         // holding SPACE on the pad: the engines spool up before lift-off
         bool landed = true;
         Vector3 vel;
         float heading, tilt, thrust01;
@@ -133,7 +136,7 @@ namespace Wanderer
                 if (repairT >= 1f) { repairT = -1f; wrecked = false; if (smoke != null) smoke.Stop(); }
             }
             var kb = Keyboard.current;
-            if (kb == null || leaving || GameMenu.Paused) return;
+            if (kb == null || leaving || GameMenu.Blocked) return;
 
             if (!flying)
             {
@@ -237,6 +240,11 @@ namespace Wanderer
                 if (Mathf.Abs(sc) > 0.01f) camDist = Mathf.Clamp(camDist * (sc > 0 ? 0.9f : 1.1f), 14f, 90f);
             }
 
+            // engine-room switches from the pilot seat, and the camera
+            if (kb.tKey.wasPressedThisFrame) { mainThrusters = !mainThrusters; Hud.Flash(mainThrusters ? "MAIN THRUSTERS ON" : "MAIN THRUSTERS OFF"); }
+            if (kb.bKey.wasPressedThisFrame) { powerThrusters = !powerThrusters; Hud.Flash(powerThrusters ? "POWER THRUSTERS ON" : "POWER THRUSTERS OFF"); }
+            if (kb.vKey.wasPressedThisFrame) cockpitView = !cockpitView;
+
             bool engines = mainThrusters && GameState.fuel > 0f;
             float up = kb.spaceKey.isPressed && engines ? 1f : 0f;
             float down = (kb.leftCtrlKey.isPressed || kb.cKey.isPressed) ? 1f : 0f;
@@ -256,8 +264,14 @@ namespace Wanderer
             // still sitting on the pad: only lift-off wakes it up
             if (landed)
             {
-                SetEngine(up > 0f ? 1f : 0f);
-                if (up <= 0f) return;
+                if (up <= 0f) { spool = 0f; SetEngine(0f); return; }
+                spool += dt;
+                float k = Mathf.Clamp01(spool / 1.1f);
+                SetEngine(0.25f + 0.75f * k);
+                EntryFX.ExtraShake = 0.15f + 0.35f * k;
+                if (groundDust != null) { var em0 = groundDust.emission; em0.rateOverTime = 140f * k; }
+                if (spool < 1.1f) return;
+                spool = 0f;
                 landed = false;
             }
 
@@ -312,6 +326,13 @@ namespace Wanderer
             if (pos.y <= g)
             {
                 pos.y = g;
+                // hard landings hurt: sink rate over 9 or ground speed over 20
+                float sink = -vel.y, glide = hv.magnitude;
+                if (sink > 9f || glide > 20f)
+                {
+                    Survival.Damage(Mathf.Max(0f, sink - 9f) * 3.5f + Mathf.Max(0f, glide - 20f) * 1.2f, "The ship crashed.");
+                    EntryFX.ExtraShake = 1.2f;
+                }
                 if (vel.y < 0f) vel.y = 0f;
                 if (hv.magnitude < 6f && tilt < 15f) { landed = true; vel = Vector3.zero; GameMenu.Autosave(); }
                 else vel = new Vector3(vel.x * 0.5f, 0f, vel.z * 0.5f);   // scraping the ground
@@ -458,6 +479,13 @@ namespace Wanderer
             float g = Ground(want) + 1.5f;
             if (want.y < g) want.y = g;
             var ct = shipCamera.transform;
+            if (cockpitView)
+            {
+                // the pilot's seat: high in the nose, looking where the mouse points
+                ct.position = transform.position + transform.up * (centreHeight + 1.5f) + Quaternion.Euler(0f, camYaw, 0f) * Vector3.forward * 2.6f + EntryFX.ShakeOffset();
+                ct.rotation = Quaternion.Euler(camPitch - 14f, camYaw, 0f);
+                return;
+            }
             ct.position = Vector3.Lerp(ct.position, want, 1f - Mathf.Exp(-Time.deltaTime * 10f)) + EntryFX.ShakeOffset();
             ct.rotation = Quaternion.LookRotation(centre - ct.position);
         }

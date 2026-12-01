@@ -16,10 +16,13 @@ Kepler-Ash, Verdis, Cinder, Glacia, Umbra, and Earth.
 | Ctrl / C | Ship: descend |
 | E | Use: board ship, dock, pick up, enter or leave rover |
 | F / left click | Flashlight |
-| V | Rover: driver view |
 | N (hold) | Fast-forward the day |
 | 1–4 | Take items from the locker |
 | R | Respawn after death |
+| M | Map of the world (you in yellow, your ship in cyan) |
+| U | Upgrades |
+| T / B | Ship: main thrusters / power thrusters on-off |
+| V | Ship: cockpit or chase view; rover: driver view |
 | Esc | Pause menu: save, upgrades, settings |
 | F1 | Admin panel |
 

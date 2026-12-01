@@ -27,7 +27,8 @@ namespace Wanderer
             }
         }
 
-        Text prompt;
+        Text prompt, flash;
+        float flashT;
         Image fade;
         string want;
         int wantFrame = -1;
@@ -60,6 +61,14 @@ namespace Wanderer
             sh.effectColor = new Color(0, 0, 0, 0.7f);
             sh.effectDistance = new Vector2(1.5f, -1.5f);
 
+            var lgo = Instantiate(pgo, cgo.transform);
+            lgo.name = "Status";
+            var lrt = lgo.GetComponent<RectTransform>();
+            lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.22f);
+            flash = lgo.GetComponent<Text>();
+            flash.fontSize = 20;
+            flash.color = new Color(1f, 0.85f, 0.45f, 0.9f);
+
             var fgo = new GameObject("Fade");
             fgo.transform.SetParent(cgo.transform, false);
             var frt = fgo.AddComponent<RectTransform>();
@@ -68,6 +77,9 @@ namespace Wanderer
             fade.color = new Color(0, 0, 0, 0);
             fade.raycastTarget = false;
         }
+
+        /// <summary>A short status line for a moment (switches toggled from the pilot seat).</summary>
+        public static void Flash(string text) { I.flash.text = text; I.flashT = 1.8f; }
 
         /// <summary>Show a prompt this frame (call every frame while it applies).</summary>
         public static void Prompt(string text)
@@ -101,6 +113,7 @@ namespace Wanderer
         {
             bool show = wantFrame >= Time.frameCount - 1 && !fading;
             prompt.text = show ? want : "";
+            if (flashT > 0f) { flashT -= Time.unscaledDeltaTime; if (flashT <= 0f) flash.text = ""; }
         }
     }
 }

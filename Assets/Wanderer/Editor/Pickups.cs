@@ -52,6 +52,7 @@ namespace Wanderer.EditorTools
                 { "fuel",  (crystal, Lit("PickFuel", new Color(0.7f, 1f, 0.3f), 0.9f, null, null, new Color(1.2f, 1.6f, 0.25f)), new Vector3(0.7f, 1.1f, 0.7f), new Color(0.8f, 1f, 0.3f), true) },
                 { "o2",    (crystal, Lit("PickO2", new Color(0.4f, 0.85f, 1f), 0.9f, null, null, new Color(0.3f, 1.1f, 1.8f)), new Vector3(0.55f, 0.8f, 0.55f), new Color(0.4f, 0.85f, 1f), false) },
                 { "food",  (ball, Lit("PickFood", new Color(1f, 0.55f, 0.2f), 0.6f, null, null, new Color(1.1f, 0.4f, 0.1f)), new Vector3(0.6f, 0.6f, 0.6f), new Color(1f, 0.6f, 0.3f), false) },
+                { "cache", (cube, Lit("PickCache", new Color(0.55f, 0.42f, 0.2f), 0.4f, null, null, new Color(0.5f, 0.3f, 0.05f)), new Vector3(1.1f, 0.7f, 0.8f), new Color(1f, 0.7f, 0.3f), true) },
                 { "coil",  (crystal, Lit("PickCoil", new Color(0.9f, 0.3f, 1f), 0.9f, null, null, new Color(2f, 0.5f, 2.4f)), new Vector3(1.2f, 2.4f, 1.2f), new Color(0.9f, 0.4f, 1f), true) },
             };
             var beams = new Dictionary<string, Material>();
@@ -113,6 +114,9 @@ namespace Wanderer.EditorTools
             }
             for (int i = 0; i < counts[2]; i++) Make("o2", Spot(60f, 170f * KS), "o2:" + i);
             for (int i = 0; i < counts[3]; i++) Make("food", Spot(60f, 170f * KS), "food:" + i);
+            // supply caches from old landers: salvage for the upgrades (the original's supply crates)
+            int caches = P.id == "KeplerAsh" ? 4 : 6;
+            for (int i = 0; i < caches; i++) Make("cache", Spot(120f, 200f * KS), "cache:" + i);
             if (P.id == "Umbra") Make("coil", new Vector3(76f, GroundY(t, 76f, 54f), 54f), "coil:0");
             Mark("pickups placed");
         }

@@ -9,7 +9,7 @@ namespace Wanderer
     {
         public static float Master = 1f, Music = 0.6f, Sens = 1f, Fov = 75f;
         public static string Quality = "medium";
-        public static bool Fullscreen = true, VSync = true, ShowFps;
+        public static bool Fullscreen = true, VSync = true, ShowFps, Glow = true;
         public static int FpsLimit;
 
         static bool loaded;
@@ -26,6 +26,7 @@ namespace Wanderer
             Fullscreen = PlayerPrefs.GetInt("set_full", 1) == 1;
             VSync = PlayerPrefs.GetInt("set_vsync", 1) == 1;
             ShowFps = PlayerPrefs.GetInt("set_fps", 0) == 1;
+            Glow = PlayerPrefs.GetInt("set_glow", 1) == 1;
             FpsLimit = PlayerPrefs.GetInt("set_fpslimit", 0);
             Apply();
         }
@@ -40,6 +41,7 @@ namespace Wanderer
             PlayerPrefs.SetInt("set_full", Fullscreen ? 1 : 0);
             PlayerPrefs.SetInt("set_vsync", VSync ? 1 : 0);
             PlayerPrefs.SetInt("set_fps", ShowFps ? 1 : 0);
+            PlayerPrefs.SetInt("set_glow", Glow ? 1 : 0);
             PlayerPrefs.SetInt("set_fpslimit", FpsLimit);
             PlayerPrefs.Save();
             Apply();
@@ -66,6 +68,8 @@ namespace Wanderer
         /// <summary>Things that live in each scene: grass and tree distances.</summary>
         public static void ApplyToScene()
         {
+            foreach (var v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+                if (v.sharedProfile != null && v.sharedProfile.TryGet<Bloom>(out var bloom)) bloom.active = Glow;
             var t = Terrain.activeTerrain;
             if (t == null) return;
             t.detailObjectDistance = Quality == "low" ? 90f : Quality == "medium" ? 160f : 230f;

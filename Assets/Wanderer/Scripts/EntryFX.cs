@@ -122,6 +122,7 @@ namespace Wanderer
             float dt = Time.unscaledDeltaTime;
             if (hold > 0f) { hold -= dt; Haze = Mathf.Max(Haze, 1f); }
             plasmaNow = Mathf.MoveTowards(plasmaNow, Mathf.Clamp01(Plasma), dt * 1.5f);
+            ExtraShake = Mathf.MoveTowards(ExtraShake, 0f, Time.deltaTime * 2.5f);   // one-off jolts fade out
             hazeNow = Mathf.MoveTowards(hazeNow, Mathf.Clamp01(Haze), dt * (Haze > hazeNow ? 1.6f : 0.55f));
 
             var hc = HazeColor; hc.a = hazeNow;

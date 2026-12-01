@@ -46,6 +46,7 @@ namespace Wanderer
                     break;
                 case "fuel": GameState.fuelCrystals++; break;
                 case "coil": GameState.coil = true; break;
+                case "cache": GameState.salvage += 5; GameState.food = Mathf.Min(100f, GameState.food + 10f); break;
             }
             if (!string.IsNullOrEmpty(id)) GameState.taken.Add(id);
             var src = AstronautController.Current != null ? AstronautController.Current.GetComponent<AudioSource>() : null;

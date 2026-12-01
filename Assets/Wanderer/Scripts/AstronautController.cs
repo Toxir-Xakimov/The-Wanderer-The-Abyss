@@ -96,7 +96,7 @@ namespace Wanderer
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
-            if (kb == null || mouse == null || GameMenu.Paused) return;
+            if (kb == null || mouse == null || GameMenu.Blocked) return;
 
             // cursor (ESC opens the pause menu; a click grabs the mouse again)
             if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) { LockCursor(true); return; }

@@ -15,6 +15,8 @@ namespace Wanderer
     public class GameMenu : MonoBehaviour
     {
         public static bool Paused;
+        /// <summary>Paused, or the admin panel is open: controls ignore input.</summary>
+        public static bool Blocked => Paused || Admin.Open;
         public static bool InMenu => SceneManager.GetActiveScene().name == "Menu";
         static GameMenu inst;
 
@@ -121,6 +123,14 @@ namespace Wanderer
                         new Vector2(0, -270), new Vector2(500, 70), 16, UIKit.Dim);
         }
 
+        /// <summary>U: straight to the upgrades screen (pausing the game).</summary>
+        public static void OpenUpgradesNow()
+        {
+            if (inst == null || InMenu) return;
+            if (!Paused) inst.DoPause();
+            inst.OpenUpgrades();
+        }
+
         public static void TogglePause()
         {
             if (inst == null || InMenu) return;
@@ -176,7 +186,8 @@ namespace Wanderer
             var onoff = new[] { (false, "Off"), (true, "On") };
             UIKit.OptionRow(t, "Fullscreen", new Vector2(0, y), onoff, () => Settings.Fullscreen, v => { Settings.Fullscreen = v; Settings.Save(); }, 90); y -= 50;
             UIKit.OptionRow(t, "VSync", new Vector2(0, y), onoff, () => Settings.VSync, v => { Settings.VSync = v; Settings.Save(); }, 90); y -= 50;
-            UIKit.OptionRow(t, "FPS counter", new Vector2(0, y), onoff, () => Settings.ShowFps, v => { Settings.ShowFps = v; Settings.Save(); }, 90);
+            UIKit.OptionRow(t, "FPS counter", new Vector2(0, y), onoff, () => Settings.ShowFps, v => { Settings.ShowFps = v; Settings.Save(); }, 90); y -= 50;
+            UIKit.OptionRow(t, "Glow", new Vector2(0, y), onoff, () => Settings.Glow, v => { Settings.Glow = v; Settings.Save(); }, 90);
             UIKit.Button(t, "DONE", new Vector2(360, -400), new Vector2(180, 52), Back);
             UIKit.Label(t, "Changes are saved automatically.", new Vector2(-200, -400), new Vector2(500, 40), 16, UIKit.Dim, TextAnchor.MiddleLeft);
         }

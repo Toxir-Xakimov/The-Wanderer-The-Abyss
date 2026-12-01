@@ -100,7 +100,7 @@ namespace Wanderer
         void Update()
         {
             var kb = Keyboard.current; var mouse = Mouse.current;
-            if (kb == null || GameMenu.Paused) return;
+            if (kb == null || GameMenu.Blocked) return;
 
             if (!driving)
             {

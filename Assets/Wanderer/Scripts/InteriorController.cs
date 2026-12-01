@@ -139,7 +139,7 @@ namespace Wanderer
             lockerAngle = Mathf.Lerp(lockerAngle, lockersOpen ? -105f : 0f, Time.deltaTime * 6f);
             if (lockerDoors != null) foreach (var d in lockerDoors) if (d) d.localRotation = Quaternion.Euler(0f, lockerAngle, 0f);
 
-            if (!Inside || pilot == null || !pilot.isActiveAndEnabled || Hud.Fading || GameMenu.Paused) return;
+            if (!Inside || pilot == null || !pilot.isActiveAndEnabled || Hud.Fading || GameMenu.Blocked) return;
 
             // what can I use from here?
             var head = pilot.cameraPivot != null ? pilot.cameraPivot : pilot.transform;
