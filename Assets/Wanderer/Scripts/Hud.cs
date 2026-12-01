@@ -1,0 +1,106 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Wanderer
+{
+    /// <summary>
+    /// The little bit of screen text the game keeps: a short "E  ..." prompt when something can be used,
+    /// and a black fade for moving between the cabin, the outside and the rover.
+    /// </summary>
+    public class Hud : MonoBehaviour
+    {
+        static Hud inst;
+        static Hud I
+        {
+            get
+            {
+                if (inst == null)
+                {
+                    var go = new GameObject("HUD");
+                    DontDestroyOnLoad(go);
+                    inst = go.AddComponent<Hud>();
+                    inst.Build();
+                }
+                return inst;
+            }
+        }
+
+        Text prompt;
+        Image fade;
+        string want;
+        int wantFrame = -1;
+        public static bool Fading => inst != null && inst.fading;
+        bool fading;
+
+        void Build()
+        {
+            var cgo = new GameObject("Canvas");
+            cgo.transform.SetParent(transform, false);
+            var canvas = cgo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 90;
+            var scaler = cgo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+
+            var pgo = new GameObject("Prompt");
+            pgo.transform.SetParent(cgo.transform, false);
+            var rt = pgo.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.3f);
+            rt.sizeDelta = new Vector2(900, 60);
+            prompt = pgo.AddComponent<Text>();
+            prompt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            prompt.fontSize = 26;
+            prompt.alignment = TextAnchor.MiddleCenter;
+            prompt.color = new Color(0.92f, 0.96f, 1f, 0.9f);
+            prompt.raycastTarget = false;
+            var sh = pgo.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, 0.7f);
+            sh.effectDistance = new Vector2(1.5f, -1.5f);
+
+            var fgo = new GameObject("Fade");
+            fgo.transform.SetParent(cgo.transform, false);
+            var frt = fgo.AddComponent<RectTransform>();
+            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one; frt.offsetMin = frt.offsetMax = Vector2.zero;
+            fade = fgo.AddComponent<Image>();
+            fade.color = new Color(0, 0, 0, 0);
+            fade.raycastTarget = false;
+        }
+
+        /// <summary>Show a prompt this frame (call every frame while it applies).</summary>
+        public static void Prompt(string text)
+        {
+            var h = I;
+            h.want = text;
+            h.wantFrame = Time.frameCount;
+        }
+
+        /// <summary>Fade to black, run the action, fade back in.</summary>
+        public static void FadeThen(Action action, float hold = 0.15f)
+        {
+            if (I.fading) return;
+            I.StartCoroutine(I.DoFade(action, hold));
+        }
+
+        IEnumerator DoFade(Action action, float hold)
+        {
+            fading = true;
+            for (float t = 0; t < 1f; t += Time.unscaledDeltaTime / 0.28f) { fade.color = new Color(0, 0, 0, t); yield return null; }
+            fade.color = Color.black;
+            try { action?.Invoke(); }
+            catch (Exception e) { Debug.LogException(e); }
+            yield return new WaitForSecondsRealtime(hold);
+            for (float t = 1f; t > 0f; t -= Time.unscaledDeltaTime / 0.4f) { fade.color = new Color(0, 0, 0, t); yield return null; }
+            fade.color = new Color(0, 0, 0, 0);
+            fading = false;
+        }
+
+        void LateUpdate()
+        {
+            bool show = wantFrame >= Time.frameCount - 1 && !fading;
+            prompt.text = show ? want : "";
+        }
+    }
+}
