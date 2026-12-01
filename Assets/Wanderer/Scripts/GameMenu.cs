@@ -118,9 +118,10 @@ namespace Wanderer
             UIKit.Button(t, "UPGRADES", new Vector2(0, 60), new Vector2(420, 58), OpenUpgrades);
             UIKit.Button(t, "SETTINGS", new Vector2(0, -10), new Vector2(420, 58), () => ShowOnly(settings));
             UIKit.Button(t, "MAIN MENU", new Vector2(0, -80), new Vector2(420, 58), () => { Resume(); SceneManager.LoadScene("Menu"); });
-            UIKit.Button(t, "EXIT TO DESKTOP", new Vector2(0, -150), new Vector2(420, 58), Quit);
+            UIKit.Button(t, "ADMIN PANEL  (F1)", new Vector2(0, -150), new Vector2(420, 58), () => { Resume(); Admin.Show(); });
+            UIKit.Button(t, "EXIT TO DESKTOP", new Vector2(0, -220), new Vector2(420, 58), Quit);
             UIKit.Label(t, "Main menu and exit do not save - use SAVE GAME first.\nThe game also saves itself every few minutes and after landing.",
-                        new Vector2(0, -270), new Vector2(500, 70), 16, UIKit.Dim);
+                        new Vector2(0, -305), new Vector2(500, 70), 16, UIKit.Dim);
         }
 
         /// <summary>U: straight to the upgrades screen (pausing the game).</summary>

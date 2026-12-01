@@ -447,75 +447,6 @@ BuildFarGround(); Mark("done BuildFarGround");
             return go;
         }
 
-        /// <summary>The lander's body, fins, engine, flame, engine light and re-entry plasma shell, built under 'tr' (nose along +Y).</summary>
-        static void ShipModel(Transform tr, out Transform flame, out Light fl)
-        {
-            var white = Lit("ShipWhite", new Color(0.92f, 0.92f, 0.9f), 0.55f);
-            var orange = Lit("ShipBand", new Color(0.95f, 0.42f, 0.12f), 0.4f);
-            var dark = Lit("ShipDark", new Color(0.12f, 0.12f, 0.14f), 0.35f);
-            var glass = Lit("ShipWindow", new Color(0.1f, 0.25f, 0.35f), 0.95f, null, null, new Color(0.3f, 0.9f, 1.2f));
-
-            var body = Save(Lathe("ShipBody", new[]
-            {
-                new Vector2(0.0f, 2.2f), new Vector2(1.75f, 2.2f), new Vector2(1.8f, 2.6f), new Vector2(1.8f, 10.8f),
-                new Vector2(1.7f, 12.2f), new Vector2(1.4f, 13.8f), new Vector2(0.95f, 15.0f), new Vector2(0.45f, 15.9f),
-                new Vector2(0.0f, 16.4f)
-            }, 40), Gen + "/ShipBody.asset");
-            var bell = Save(Lathe("EngineBell", new[]
-            {
-                new Vector2(0.35f, 2.3f), new Vector2(0.5f, 1.6f), new Vector2(0.85f, 0.9f), new Vector2(1.15f, 0.35f), new Vector2(1.2f, 0.3f)
-            }, 28), Gen + "/EngineBell.asset");
-            var band = Save(Lathe("Band", new[] { new Vector2(1.83f, 8.2f), new Vector2(1.83f, 9.4f) }, 40), Gen + "/ShipBandMesh.asset");
-            var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            var sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
-
-            Part(tr, "Hull", body, white, Vector3.zero, Vector3.zero, Vector3.one);
-            Part(tr, "Band", band, orange, Vector3.zero, Vector3.zero, Vector3.one);
-            Part(tr, "Engine", bell, dark, Vector3.zero, Vector3.zero, Vector3.one);
-            for (int i = 0; i < 4; i++)     // four fins that double as landing legs
-            {
-                float a = i * 90f + 45f;
-                var fin = Part(tr, "Fin", cube, white, Quaternion.Euler(0, a, 0) * new Vector3(0f, 2.8f, 2.25f),
-                               new Vector3(-14f, a, 0f), new Vector3(0.18f, 4.2f, 1.6f));
-                Part(fin.transform, "FinTip", cube, orange, new Vector3(0f, -0.45f, 0f), Vector3.zero, new Vector3(1.05f, 0.12f, 1.05f));
-                Part(tr, "Foot", sphere, dark, Quaternion.Euler(0, a, 0) * new Vector3(0f, 0.35f, 2.9f), Vector3.zero, new Vector3(0.7f, 0.25f, 0.7f));
-            }
-            Part(tr, "Window", sphere, glass, new Vector3(0f, 12.9f, 1.42f), new Vector3(-12f, 0f, 0f), new Vector3(0.9f, 0.55f, 0.25f));
-            var lampGo = new GameObject("Beacon");
-            lampGo.transform.SetParent(tr, false);
-            lampGo.transform.localPosition = new Vector3(0f, 16.8f, 0f);
-            var lamp = lampGo.AddComponent<Light>();
-            lamp.type = LightType.Point; lamp.color = new Color(1f, 0.45f, 0.2f); lamp.range = 14f; lamp.intensity = 6f;
-
-            var flameShader = Shader.Find("Wanderer/Flame");
-            flame = null;
-            if (flameShader != null)
-            {
-                var flameMesh = Save(Lathe("Flame", new[] { new Vector2(0.62f, 0f), new Vector2(0.68f, -0.12f), new Vector2(0.58f, -0.35f), new Vector2(0.36f, -0.65f), new Vector2(0.12f, -0.9f), new Vector2(0f, -1f) }, 24), Gen + "/FlameMesh.asset");
-                var fm = Save(new Material(flameShader), Gen + "/Flame.mat");
-                var fgo = Part(tr, "Engine flame", flameMesh, fm, new Vector3(0f, 0.32f, 0f), Vector3.zero, Vector3.one);
-                fgo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-                flame = fgo.transform;
-
-                // re-entry plasma: a glowing bow shock wrapped around the nose, trailing back along the hull
-                var shock = Save(Lathe("Plasma", new[] { new Vector2(0f, 0f), new Vector2(1.2f, -0.12f), new Vector2(2.3f, -0.45f), new Vector2(2.9f, -0.9f), new Vector2(3.1f, -1f) }, 32), Gen + "/PlasmaMesh.asset");
-                var pm = new Material(flameShader);
-                pm.SetColor("_Core", new Color(1.6f, 1.15f, 0.8f));
-                pm.SetColor("_Outer", new Color(1.8f, 0.45f, 0.12f));
-                Save(pm, Gen + "/Plasma.mat");
-                // the shell's tip sits just ahead of the nose; its local -Y runs back over the hull
-                var pgo = Part(tr, "Re-entry plasma", shock, pm, new Vector3(0f, 17.2f, 0f), Vector3.zero, new Vector3(1f, 16f, 1f));
-                pgo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-                pgo.AddComponent<PlasmaShell>();
-                pgo.GetComponent<MeshRenderer>().enabled = false;      // only shows while burning
-            }
-            var flGo = new GameObject("Engine light");
-            flGo.transform.SetParent(tr, false);
-            flGo.transform.localPosition = new Vector3(0f, -2f, 0f);
-            fl = flGo.AddComponent<Light>();
-            fl.type = LightType.Point; fl.color = new Color(1f, 0.55f, 0.25f); fl.range = 35f; fl.intensity = 0f; fl.enabled = false;
-        }
-
         static ShipController BuildShip(Terrain t, Vector3 at)
         {
             var ship = new GameObject("Ship (landed)");
@@ -526,8 +457,9 @@ BuildFarGround(); Mark("done BuildFarGround");
             Transform flame; Light fl;
             ShipModel(tr, out flame, out fl);
 
-            var col = ship.AddComponent<CapsuleCollider>();
-            col.center = new Vector3(0f, 8.2f, 0f); col.height = 16.4f; col.radius = 1.9f;
+            var col = ship.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, ShuttleHeight * 0.5f, 0f);
+            col.size = new Vector3(ShuttleWidth * 0.8f, ShuttleHeight, ShuttleLength * 0.95f);
 
             ParticleSystem dust = null;
             var baseDust = AssetDatabase.LoadAssetAtPath<Material>("Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat");
@@ -584,6 +516,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             ctl.planetId = P.scene;
             ctl.landingZone = P.half - 500f;
             ctl.hazeColor = P.haze;
+            ctl.centreHeight = ShuttleHeight * 0.6f;
             return ctl;
         }
 
@@ -1127,6 +1060,7 @@ BuildFarGround(); Mark("done BuildFarGround");
                 var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(40f, 5f, 40f);
                 var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
                 vel.x = new ParticleSystem.MinMaxCurve(1.8f, 3.4f); vel.z = new ParticleSystem.MinMaxCurve(0.6f, 1.6f);
+                main.startSize = new ParticleSystem.MinMaxCurve(main.startSize.constantMin * 1.6f, main.startSize.constantMax * 1.6f);
                 vel.y = wx == "snow" ? new ParticleSystem.MinMaxCurve(-2.2f, -1.1f)
                       : wx == "ash" ? new ParticleSystem.MinMaxCurve(-0.7f, -0.2f)
                       : wx == "ember" ? new ParticleSystem.MinMaxCurve(0.6f, 1.8f)
@@ -1141,6 +1075,16 @@ BuildFarGround(); Mark("done BuildFarGround");
                 var pr = dgo.GetComponent<ParticleSystemRenderer>();
                 pr.sharedMaterial = dm;
                 pr.shadowCastingMode = ShadowCastingMode.Off;
+
+                // the wind: gusts, ground drift, leaves / snow / embers / spores, rolling dust clouds, dust devils
+                var sm = new Material(dustMat);
+                sm.SetColor("_BaseColor", Color.white);
+                Save(sm, Gen + "/WindSoft.mat");
+                var wgo = new GameObject("Wind");
+                var wfx = wgo.AddComponent<WindFX>();
+                wfx.weather = wx; wfx.soft = sm;
+                wfx.groundTint = new Color(P.farColor.r, P.farColor.g, P.farColor.b, 1f);
+                wfx.baseWind = wx == "snow" ? 9f : wx == "spore" ? 4f : wx == "pollen" ? 5f : 7.5f;
             }
 
             var ctl = player.AddComponent<AstronautController>();

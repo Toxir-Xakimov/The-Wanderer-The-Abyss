@@ -60,7 +60,7 @@ namespace Wanderer.EditorTools
             // your ship, drifting in front of Earth
             var ship = new GameObject("Ship");
             ship.transform.position = new Vector3(-9f, 1.5f, 52f);
-            ship.transform.rotation = Quaternion.Euler(-8f, 38f, -62f);
+            ship.transform.rotation = Quaternion.Euler(6f, -128f, -10f);
             Transform flame; Light fl;
             ShipModel(ship.transform, out flame, out fl);
             if (flame != null) flame.gameObject.SetActive(false);

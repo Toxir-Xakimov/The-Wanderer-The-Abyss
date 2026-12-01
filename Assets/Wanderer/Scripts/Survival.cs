@@ -157,7 +157,7 @@ namespace Wanderer
             bool onFoot = !space && astro != null && astro.isActiveAndEnabled;
             bool inShip = space || InteriorController.Inside || (!onFoot && !space);   // cabin, cockpit or rover: the air is fine
             var ship = space ? null : FindFirstObjectByType<ShipController>();
-            bool nearShip = onFoot && ship != null && Vector3.Distance(astro.transform.position, ship.transform.position) < 14f;
+            bool nearShip = onFoot && ship != null && Vector3.Distance(astro.transform.position, ship.transform.position) < 18f;
 
             // luggage restocks one of each every 2 minutes
             GameState.lockerRestock += dt;

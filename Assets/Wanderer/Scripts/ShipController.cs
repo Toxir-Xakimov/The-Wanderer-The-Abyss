@@ -26,7 +26,7 @@ namespace Wanderer
         public Color hazeColor = new Color(0.85f, 0.72f, 0.58f);
 
         [Header("Flight")]
-        public float boardDistance = 9f;
+        public float boardDistance = 12.5f;
         public bool mainThrusters = true;     // engine-room switch: off = cannot lift off or thrust
         public bool powerThrusters;           // engine-room switch: faster lift-off, +45% speed
         public bool wrecked;                  // Kepler-Ash at the start: crashed, needs 8 scrap
@@ -70,8 +70,8 @@ namespace Wanderer
             wrecked = planetId == "KeplerAsh" && !GameState.repaired && !GameState.arriving;
             if (wrecked)
             {
-                wreckRot = uprightRot * Quaternion.Euler(74f, 0f, 12f);          // lying on its side in the sand
-                wreckPos = uprightPos + Vector3.up * 1.2f;
+                wreckRot = uprightRot * Quaternion.Euler(9f, 0f, 21f);            // nose dug into the sand, rolled onto one wing
+                wreckPos = uprightPos + Vector3.down * 0.9f;
                 transform.SetPositionAndRotation(wreckPos, wreckRot);
                 if (smoke != null) smoke.Play();
             }
@@ -201,7 +201,7 @@ namespace Wanderer
         {
             flying = false;
             Vector3 side = Quaternion.Euler(0f, camYaw - 90f, 0f) * Vector3.forward;
-            Vector3 p = transform.position + side * 5f;
+            Vector3 p = transform.position + side * 8.5f;
             p.y = Ground(p) + 0.2f;
             var cc = pilot.GetComponent<CharacterController>();
             pilot.gameObject.SetActive(true);
@@ -215,7 +215,7 @@ namespace Wanderer
             flying = false;
             SetEngine(0f);
             Vector3 side = Quaternion.Euler(0f, camYaw, 0f) * Vector3.right;
-            Vector3 p = transform.position + side * 5f;
+            Vector3 p = transform.position + side * 8.5f;
             p.y = Ground(p) + 0.2f;
             pilot.transform.position = p;
             if (shipCamera != null) shipCamera.gameObject.SetActive(false);
@@ -455,13 +455,13 @@ namespace Wanderer
 
         void SetEngine(float k)
         {
-            float flicker = 1f + 0.12f * Mathf.Sin(Time.time * 37f) + 0.08f * Mathf.Sin(Time.time * 61f);
+            float flicker = 1f;                       // steady: no flicker
             if (flame != null)
             {
                 flame.gameObject.SetActive(k > 0.01f);
                 flame.localScale = new Vector3(1f + 0.2f * k, Mathf.Lerp(1.5f, 7f, k) * flicker, 1f + 0.2f * k);
             }
-            if (flameLight != null) { flameLight.enabled = k > 0.01f; flameLight.intensity = 40f * k * flicker; }
+            if (flameLight != null) { flameLight.enabled = k > 0.01f; flameLight.intensity = 10f * k; }
             if (engineAudio != null)
             {
                 if (k > 0.01f && !engineAudio.isPlaying) engineAudio.Play();

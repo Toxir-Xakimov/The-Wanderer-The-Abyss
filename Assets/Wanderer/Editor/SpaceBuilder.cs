@@ -67,8 +67,8 @@ namespace Wanderer.EditorTools
             var ship = new GameObject("Ship");
             var model = new GameObject("Model").transform;
             model.SetParent(ship.transform, false);
-            model.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            model.localPosition = new Vector3(0f, 0f, -8f);
+            model.localRotation = Quaternion.identity;                       // the shuttle already points along +Z
+            model.localPosition = new Vector3(0f, -ShuttleHeight * 0.5f, 0f);
             Transform flame; Light fl;
             ShipModel(model, out flame, out fl);
             var engine = ship.AddComponent<AudioSource>();

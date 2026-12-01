@@ -32,9 +32,9 @@ namespace Wanderer.EditorTools
                 },
             };
             td.wavingGrassTint = Color.white;
-            td.wavingGrassStrength = 0.35f;
-            td.wavingGrassSpeed = 0.45f;
-            td.wavingGrassAmount = 0.4f;
+            td.wavingGrassStrength = 0.6f;
+            td.wavingGrassSpeed = 0.7f;
+            td.wavingGrassAmount = 0.65f;
 
             const int DR = 4096;
             td.SetDetailResolution(DR, 32);

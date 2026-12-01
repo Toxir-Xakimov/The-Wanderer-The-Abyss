@@ -28,8 +28,9 @@ Kepler-Ash, Verdis, Cinder, Glacia, Umbra, and Earth.
 
 ## Opening the project
 1. Open the folder in **Unity 6000.6** (URP; new Input System).
-2. Run **Wanderer > Build Everything** from the menu bar. It generates the terrains, which are not stored in git, and takes about 5 minutes.
-3. Open `Assets/Wanderer/Scenes/Menu.unity` and press Play.
+2. Import the free Asset Store package **"Space shuttle of the future"** by Devekros (Window > Package Management > My Assets). It is the player's ship; Asset Store content can't be shared in this repository, so it is not included.
+3. Run **Wanderer > Build Everything** from the menu bar. It generates the terrains, which are not stored in git, and takes about 5 minutes.
+4. Open `Assets/Wanderer/Scenes/Menu.unity` and press Play. **Wanderer > Build Game (.exe)** makes the Windows build.
 
 ## Project layout
 - `Assets/Wanderer/Scripts`: runtime code (player, ship, rover, survival, space, saves, menus)

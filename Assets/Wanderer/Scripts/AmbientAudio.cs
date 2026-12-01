@@ -32,7 +32,7 @@ namespace Wanderer
             var cam = Camera.main;
             float target = cam != null ? CaveZone.Darkness(cam.transform.position) : 0f;
             dark = Mathf.MoveTowards(dark, target, Time.deltaTime * 0.7f);
-            windSrc.volume = windVolume * (1f - dark) * (InteriorController.Inside ? 0.12f : 1f);   // muffled inside the hull
+            windSrc.volume = windVolume * (0.55f + 0.7f * WindFX.Gust) * (1f - dark) * (InteriorController.Inside ? 0.12f : 1f);   // muffled inside the hull
             caveSrc.volume = caveVolume * dark;
         }
     }

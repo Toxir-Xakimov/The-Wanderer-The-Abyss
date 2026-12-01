@@ -155,13 +155,13 @@ namespace Wanderer
 
         void Engine(float k)
         {
-            float flicker = 1f + 0.12f * Mathf.Sin(Time.time * 37f) + 0.08f * Mathf.Sin(Time.time * 61f);
+            float flicker = 1f;                       // steady: no flicker
             if (flame != null)
             {
                 flame.gameObject.SetActive(k > 0.01f);
                 flame.localScale = new Vector3(1f + 0.25f * k, Mathf.Lerp(1.5f, 9f, k) * flicker, 1f + 0.25f * k);
             }
-            if (flameLight != null) { flameLight.enabled = k > 0.01f; flameLight.intensity = 40f * k * flicker; }
+            if (flameLight != null) { flameLight.enabled = k > 0.01f; flameLight.intensity = 10f * k; }
             if (engineAudio != null)
             {
                 if (k > 0.01f && !engineAudio.isPlaying) engineAudio.Play();

@@ -18,6 +18,8 @@ namespace Wanderer
         CursorLockMode prevLock;
         /// <summary>The panel is up: the game ignores the mouse and keys so its buttons can be clicked.</summary>
         public static bool Open => inst != null && inst.open;
+        /// <summary>Open the panel (the pause menu's ADMIN PANEL button).</summary>
+        public static void Show() { if (inst != null && !inst.open) inst.SetOpen(true); }
 
         Canvas canvas;
         GameObject panel;
