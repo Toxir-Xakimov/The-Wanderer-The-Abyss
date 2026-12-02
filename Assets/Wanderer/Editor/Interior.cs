@@ -280,28 +280,63 @@ namespace Wanderer.EditorTools
         /// <summary>A proper pilot seat: base, reclined back, headrest, armrests, on a pedestal.</summary>
         static void PilotSeat(Transform c, Vector3 at)
         {
-            Prop(c, "Seat pedestal", CylMesh, mRib, at + new Vector3(0f, 0.2f, 0f), Vector3.zero, new Vector3(0.22f, 0.2f, 0.22f));
-            Prop(c, "Seat base", Cube, mSeat, at + new Vector3(0f, 0.48f, 0f), Vector3.zero, new Vector3(0.62f, 0.14f, 0.6f), true);
-            Prop(c, "Seat back", Cube, mSeat, at + new Vector3(0f, 0.95f, -0.32f), new Vector3(-12f, 0f, 0f), new Vector3(0.6f, 0.85f, 0.12f));
-            Prop(c, "Headrest", Cube, mSeat, at + new Vector3(0f, 1.48f, -0.42f), new Vector3(-12f, 0f, 0f), new Vector3(0.36f, 0.22f, 0.12f));
-            foreach (float sx in new[] { -0.35f, 0.35f })
-                Prop(c, "Armrest", Cube, mRib, at + new Vector3(sx, 0.68f, 0.02f), Vector3.zero, new Vector3(0.08f, 0.06f, 0.48f));
-            Prop(c, "Seat trim", Cube, mTrim, at + new Vector3(0f, 0.95f, -0.25f), new Vector3(-12f, 0f, 0f), new Vector3(0.62f, 0.04f, 0.02f));
+            // a bucket seat: white shell, dark cushions, on a single post
+            Prop(c, "Seat post", CylMesh, mRib, at + new Vector3(0f, 0.2f, 0f), Vector3.zero, new Vector3(0.16f, 0.2f, 0.16f));
+            Prop(c, "Seat shell", Cube, mPanel, at + new Vector3(0f, 0.46f, 0f), Vector3.zero, new Vector3(0.64f, 0.1f, 0.62f), true);
+            Prop(c, "Seat cushion", Cube, mSeat, at + new Vector3(0f, 0.53f, 0.02f), Vector3.zero, new Vector3(0.54f, 0.06f, 0.54f));
+            Prop(c, "Back shell", Cube, mPanel, at + new Vector3(0f, 1.0f, -0.33f), new Vector3(-14f, 0f, 0f), new Vector3(0.62f, 0.95f, 0.08f));
+            Prop(c, "Back cushion", Cube, mSeat, at + new Vector3(0f, 1.0f, -0.28f), new Vector3(-14f, 0f, 0f), new Vector3(0.5f, 0.82f, 0.05f));
+            foreach (float sx in new[] { -1f, 1f })
+                Prop(c, "Side bolster", Cube, mSeat, at + new Vector3(sx * 0.27f, 0.95f, -0.25f), new Vector3(-14f, sx * 18f, 0f), new Vector3(0.08f, 0.6f, 0.1f));
+            Prop(c, "Headrest", Cube, mSeat, at + new Vector3(0f, 1.58f, -0.46f), new Vector3(-14f, 0f, 0f), new Vector3(0.3f, 0.2f, 0.08f));
+            Prop(c, "Seat light", Cube, mGlowBlue, at + new Vector3(0f, 0.41f, 0.31f), Vector3.zero, new Vector3(0.5f, 0.01f, 0.01f));
         }
 
-        static Material mRib, mRubber, mStripGlow, mReactor;
+        /// <summary>A curved slab: an arc of radius r around 'centre' (a0..a1 degrees), 'depth' deep, top at 'top'.</summary>
+        static Mesh DashMesh(Vector3 centre, float r, float depth, float a0, float a1, float top, float thick = 0f)
+        {
+            var mb = new MeshB();
+            int seg = 28;
+            float bottom = thick > 0f ? top - thick : 0f;
+            for (int i = 0; i < seg; i++)
+            {
+                float u0 = Mathf.Lerp(a0, a1, i / (float)seg) * Mathf.Deg2Rad, u1 = Mathf.Lerp(a0, a1, (i + 1) / (float)seg) * Mathf.Deg2Rad;
+                Vector3 d0 = new Vector3(Mathf.Sin(u0), 0f, Mathf.Cos(u0)), d1 = new Vector3(Mathf.Sin(u1), 0f, Mathf.Cos(u1));
+                Vector3 i0 = centre + d0 * (r - depth), i1 = centre + d1 * (r - depth), o0 = centre + d0 * r, o1 = centre + d1 * r;
+                Vector3 up = Vector3.up;
+                Vector2 q = Vector2.zero;
+                mb.Quad(i0 + up * (top - 0.04f), i1 + up * (top - 0.04f), o1 + up * top, o0 + up * top, Vector3.up, q, Vector2.right, Vector2.one, Vector2.up);
+                mb.Quad(i0 + up * bottom, i1 + up * bottom, i1 + up * (top - 0.04f), i0 + up * (top - 0.04f), -(d0 + d1).normalized, q, Vector2.right, Vector2.one, Vector2.up);
+                mb.Quad(o0 + up * bottom, o1 + up * bottom, o1 + up * top, o0 + up * top, (d0 + d1).normalized, q, Vector2.right, Vector2.one, Vector2.up);
+                if (thick > 0f) mb.Quad(i0 + up * bottom, i1 + up * bottom, o1 + up * bottom, o0 + up * bottom, Vector3.down, q, Vector2.right, Vector2.one, Vector2.up);
+            }
+            return mb.Build("Dash");
+        }
+
+        static Material mRib, mRubber, mStripGlow, mReactor, mGlass;
 
         static InteriorController BuildInterior(ShipController ship, AstronautController pilot)
         {
             if (!AssetDatabase.IsValidFolder(Gen + "/Cabin")) AssetDatabase.CreateFolder(Gen, "Cabin");
             boxCount = 0;
             CabinMaterials();
-            mPanel.SetColor("_BaseColor", new Color(0.86f, 0.88f, 0.9f)); mPanel.SetFloat("_Smoothness", 0.42f);
-            mRib = Lit("CabinRib", new Color(0.3f, 0.32f, 0.35f), 0.55f); mRib.SetFloat("_Metallic", 0.75f);
+            // a modern palette: white gloss panels, graphite trim, a polished dark floor, cool white light lines
+            mPanel.SetColor("_BaseColor", new Color(0.93f, 0.94f, 0.95f)); mPanel.SetFloat("_Smoothness", 0.72f);
+            mRib = Lit("CabinRib", new Color(0.16f, 0.17f, 0.18f), 0.65f); mRib.SetFloat("_Metallic", 0.6f);
             mRubber = Lit("CabinRubber", new Color(0.09f, 0.095f, 0.1f), 0.18f);
-            mStripGlow = Lit("CabinStripGlow", Color.black, 0.5f, null, null, new Color(1.5f, 1.55f, 1.6f));
+            mStripGlow = Lit("CabinStripGlow", Color.black, 0.5f, null, null, new Color(1.35f, 1.5f, 1.65f));
+            mFloor = Lit("CabinFloorModern", new Color(0.1f, 0.105f, 0.11f), 0.7f); mFloor.SetFloat("_Metallic", 0.3f);
+            mHazard = Lit("CabinFrame", new Color(0.14f, 0.15f, 0.16f), 0.7f); mHazard.SetFloat("_Metallic", 0.5f);
+            mSeat = Lit("CabinSeatModern", new Color(0.11f, 0.115f, 0.12f), 0.35f);
+            mTrim = Lit("CabinTrimModern", new Color(0.7f, 0.72f, 0.74f), 0.8f); mTrim.SetFloat("_Metallic", 0.9f);
+            mBed = Lit("CabinBedModern", new Color(0.55f, 0.58f, 0.62f), 0.2f);
             mDark.SetFloat("_Metallic", 0.4f);
-            mReactor = Lit("CabinReactorGlow", new Color(0.2f, 0.06f, 0.01f), 0.8f, null, null, new Color(1.5f, 0.5f, 0.1f));
+            mReactor = Lit("CabinCoreGlow", new Color(0.02f, 0.08f, 0.1f), 0.8f, null, null, new Color(0.35f, 1.4f, 1.8f));
+            mGlass = Lit("CabinGlass", new Color(0.6f, 0.75f, 0.8f), 0.95f);
+            mGlass.SetFloat("_Surface", 1f); mGlass.SetFloat("_Blend", 0f);
+            mGlass.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); mGlass.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha); mGlass.SetFloat("_ZWrite", 0f);
+            mGlass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); mGlass.renderQueue = 3000;
+            mGlass.SetColor("_BaseColor", new Color(0.6f, 0.8f, 0.85f, 0.18f));
             var root = new GameObject("Ship cabin");
             root.transform.position = CabinAt;
             var c = root.transform;
@@ -313,17 +348,17 @@ namespace Wanderer.EditorTools
             for (float z = CabZ0 + 0.8f; z < CabZ1 - 0.4f; z += 1.6f) ribZ.Add(z);
             MeshObj(c, "Ribs", RibMesh(ribZ.ToArray(), 0.12f, 0.16f), mRib);
             Box(c, "Floor", new Vector3(0f, -0.1f, mid), new Vector3(CabW * 2f, 0.2f, L), mFloor, true, 1f);
-            Box(c, "Walkway", new Vector3(0f, 0.005f, mid), new Vector3(1.1f, 0.01f, L - 0.2f), mRubber, false);
+            foreach (float sx in new[] { -0.62f, 0.62f })
+                Box(c, "Floor inlay", new Vector3(sx, 0.006f, mid), new Vector3(0.025f, 0.01f, L - 0.4f), mGlowBlue, false);
             foreach (float sx in new[] { -1f, 1f })
             {
                 Box(c, "Floor light strip", new Vector3(sx * 1.92f, 0.02f, mid), new Vector3(0.04f, 0.02f, L - 0.4f), mStripGlow, false);
                 Prop(c, "Handrail", CylMesh, mRib, new Vector3(sx * 2.28f, 1.05f, mid), new Vector3(90f, 0f, 0f), new Vector3(0.05f, L * 0.5f - 0.3f, 0.05f));
-                Prop(c, "Conduit", CylMesh, mDark, new Vector3(sx * 1.25f, 2.78f, mid), new Vector3(90f, 0f, 0f), new Vector3(0.12f, L * 0.5f, 0.12f));
-                Prop(c, "Conduit", CylMesh, mTrim, new Vector3(sx * 1.45f, 2.8f, mid), new Vector3(90f, 0f, 0f), new Vector3(0.06f, L * 0.5f, 0.06f));
-                Prop(c, "Cable tray", Cube, mRib, new Vector3(sx * 2.05f, 2.42f, mid), new Vector3(0f, 0f, sx * 45f), new Vector3(0.05f, 0.3f, L - 0.2f));
+                Prop(c, "Light cove", Cube, mStripGlow, new Vector3(sx * 1.98f, 2.5f, mid), new Vector3(0f, 0f, sx * 45f), new Vector3(0.03f, 0.05f, L - 0.3f));
+                Prop(c, "Cove lip", Cube, mPanel, new Vector3(sx * 1.9f, 2.44f, mid), new Vector3(0f, 0f, sx * 45f), new Vector3(0.18f, 0.02f, L - 0.3f));
             }
             for (int i = 0; i + 1 < ribZ.Count; i++)
-                Box(c, "Light panel", new Vector3(0f, 2.885f, (ribZ[i] + ribZ[i + 1]) * 0.5f), new Vector3(1.4f, 0.02f, 0.9f), mStripGlow, false);
+                Box(c, "Light panel", new Vector3(0f, 2.885f, (ribZ[i] + ribZ[i + 1]) * 0.5f), new Vector3(2.2f, 0.02f, 0.12f), mStripGlow, false);
             // walls you can't walk through (the visible skin has no colliders)
             Box(c, "Wall L", new Vector3(-CabW - 0.1f, CabH * 0.5f, mid), new Vector3(0.2f, CabH, L), mPanel).GetComponent<MeshRenderer>().enabled = false;
             Box(c, "Wall R", new Vector3(CabW + 0.1f, CabH * 0.5f, mid), new Vector3(0.2f, CabH, L), mPanel).GetComponent<MeshRenderer>().enabled = false;
@@ -354,23 +389,27 @@ namespace Wanderer.EditorTools
             Box(c, "Canopy strut", new Vector3(0f, 0.95f, CabZ1 - 0.08f), new Vector3(4.6f, 0.1f, 0.12f), mRib, false);
             foreach (float sx in new[] { -2.2f, -0.72f, 0.72f, 2.2f })
                 Box(c, "Canopy strut", new Vector3(sx, 1.86f, CabZ1 - 0.1f), new Vector3(0.08f, 1.8f, 0.1f), mRib, false);
-            // wrap-around console: an angled desk with screens and switch banks
-            Prop(c, "Console", Cube, mDark, new Vector3(0f, 0.45f, 8.75f), Vector3.zero, new Vector3(4.4f, 0.9f, 1.1f), true);
-            Prop(c, "Console top", Cube, mRib, new Vector3(0f, 0.95f, 8.55f), new Vector3(18f, 0f, 0f), new Vector3(4.4f, 0.06f, 0.9f));
-            foreach (float sx in new[] { -1f, 1f })
+            // a curved dashboard sweeping round the front, with glass displays set into it
+            MeshObj(c, "Dashboard", DashMesh(new Vector3(0f, 0f, 6.55f), 2.05f, 0.55f, -68f, 68f, 0.98f), mPanel);
+            MeshObj(c, "Dash top", DashMesh(new Vector3(0f, 0f, 6.55f), 2.05f, 0.62f, -68f, 68f, 1.0f, 0.035f), mRib);
+            for (int i = 0; i < 5; i++)
             {
-                Prop(c, "Side console", Cube, mDark, new Vector3(sx * 1.95f, 0.5f, 7.6f), new Vector3(0f, sx * 35f, 0f), new Vector3(0.6f, 1.0f, 1.3f), true);
-                Prop(c, "Side screen", Cube, ScreenMat("SideScreen" + (sx > 0 ? "R" : "L"), sx > 0 ? 7 : 3, new Color(0.35f, 0.85f, 1f)),
-                     new Vector3(sx * 1.88f, 1.25f, 7.75f), new Vector3(-15f, sx * 35f, 0f), new Vector3(0.62f, 0.4f, 0.02f));
+                float ang = -48f + i * 24f;
+                Vector3 dir = Quaternion.Euler(0f, ang, 0f) * Vector3.forward;
+                Vector3 at = new Vector3(0f, 1.06f, 6.55f) + dir * 2.12f;
+                Prop(c, "Display", Cube, ScreenMat("Display" + i, 11 + i, i == 2 ? new Color(1f, 0.75f, 0.35f) : new Color(0.35f, 0.85f, 1f)),
+                     at, new Vector3(-28f, ang, 0f), new Vector3(0.62f, 0.36f, 0.015f));
             }
-            for (int i = 0; i < 3; i++)
-                Prop(c, "Console screen", Cube, ScreenMat("ConsoleScreen" + i, 11 + i, i == 1 ? new Color(1f, 0.7f, 0.3f) : new Color(0.35f, 0.85f, 1f)),
-                     new Vector3(-1.2f + i * 1.2f, 1.02f, 8.5f), new Vector3(18f + 90f, 0f, 0f), new Vector3(0.9f, 0.5f, 0.02f));
-            for (int i = 0; i < 18; i++)                                   // switch banks
-                Prop(c, "Switch", Cube, i % 4 == 0 ? mLampOn : i % 4 == 1 ? mGlowBlue : i % 4 == 2 ? mGlowOrange : mDark,
-                     new Vector3(-2.0f + (i % 9) * 0.12f + (i >= 9 ? 3.0f : 0f), 1.0f, 8.95f), new Vector3(18f, 0f, 0f), new Vector3(0.07f, 0.03f, 0.07f));
-            PilotSeat(c, new Vector3(-0.8f, 0f, 7.0f));
-            PilotSeat(c, new Vector3(0.8f, 0f, 7.0f));
+            Box(c, "Dash light", new Vector3(0f, 0.99f, 8.62f), new Vector3(3.2f, 0.01f, 0.02f), mGlowBlue, false);
+            Prop(c, "Centre console", Cube, mPanel, new Vector3(0f, 0.38f, 6.85f), Vector3.zero, new Vector3(0.42f, 0.76f, 1.3f), true);
+            Prop(c, "Console glass", Cube, ScreenMat("TouchPad", 51, new Color(0.35f, 0.85f, 1f)), new Vector3(0f, 0.77f, 7.05f), new Vector3(-8f, 0f, 0f), new Vector3(0.32f, 0.01f, 0.45f));
+            Prop(c, "Throttle", Cube, mRib, new Vector3(0f, 0.86f, 6.6f), new Vector3(-20f, 0f, 0f), new Vector3(0.06f, 0.2f, 0.06f));
+            Prop(c, "Throttle grip", Ball, mTrim, new Vector3(0f, 0.96f, 6.56f), Vector3.zero, new Vector3(0.1f, 0.07f, 0.12f));
+            Prop(c, "Overhead panel", Cube, mPanel, new Vector3(0f, 2.78f, 7.4f), new Vector3(12f, 0f, 0f), new Vector3(1.4f, 0.08f, 1.0f));
+            for (int i = 0; i < 12; i++)
+                Prop(c, "Overhead key", Cube, i % 3 == 0 ? mGlowBlue : mRib, new Vector3(-0.55f + (i % 6) * 0.22f, 2.73f, 7.2f + (i / 6) * 0.35f), new Vector3(12f, 0f, 0f), new Vector3(0.12f, 0.02f, 0.08f));
+            PilotSeat(c, new Vector3(-0.85f, 0f, 6.9f));
+            PilotSeat(c, new Vector3(0.85f, 0f, 6.9f));
             Use(c, "seat", "Take the controls", new Vector3(0f, 1.2f, 7.2f), 1.9f);
             var seatSpawn = new GameObject("Seat spawn").transform;
             seatSpawn.SetParent(c, false); seatSpawn.localPosition = new Vector3(0f, 0.1f, 6.1f); seatSpawn.localRotation = Quaternion.identity;
@@ -395,11 +434,11 @@ namespace Wanderer.EditorTools
             {
                 float z = 2.5f + k * 0.82f;
                 Box(c, "Locker", new Vector3(-CabW + 0.32f, 1.05f, z), new Vector3(0.6f, 2.1f, 0.78f), mRib);
+                Box(c, "Locker light", new Vector3(-CabW + 0.63f, 2.08f, z), new Vector3(0.02f, 0.02f, 0.7f), mStripGlow, false);
                 var hinge = new GameObject("Locker door hinge").transform;
                 hinge.SetParent(c, false); hinge.localPosition = new Vector3(-CabW + 0.64f, 1.05f, z - 0.39f);
                 var door = Box(hinge, "Locker door", new Vector3(0f, 0f, 0.39f), new Vector3(0.04f, 2.0f, 0.76f), mPanel, false);
-                Prop(door.transform, "Handle", Cube, mTrim, new Vector3(0.04f, 0.1f, 0.3f), Vector3.zero, new Vector3(0.04f, 0.3f, 0.04f));
-                Prop(door.transform, "Vent", Cube, mDark, new Vector3(0.03f, 0.75f, 0f), Vector3.zero, new Vector3(0.02f, 0.2f, 0.5f));
+                Prop(door.transform, "Handle", Cube, mGlowBlue, new Vector3(0.03f, 0.1f, 0.32f), Vector3.zero, new Vector3(0.02f, 0.5f, 0.02f));
                 doors.Add(hinge);
                 for (int s = 0; s < 3; s++)
                     Prop(c, "Supplies", Cube, s == 0 ? mTrim : s == 1 ? mBed : mGlowBlue,
@@ -433,15 +472,15 @@ namespace Wanderer.EditorTools
             // ---- engineering: two reactor cores (left), pipework, the thruster switches (right)
             foreach (float z in new[] { -1.3f, -3.3f })
             {
-                Prop(c, "Reactor base", CylMesh, mRib, new Vector3(-1.6f, 0.1f, z), Vector3.zero, new Vector3(1.2f, 0.1f, 1.2f));
-                Prop(c, "Reactor", CylMesh, mDark, new Vector3(-1.6f, 1.2f, z), Vector3.zero, new Vector3(1.0f, 1.0f, 1.0f), true);
-                Prop(c, "Reactor window", CylMesh, mReactor, new Vector3(-1.6f, 1.2f, z), Vector3.zero, new Vector3(1.02f, 0.12f, 1.02f));
-                for (int ring = 0; ring < 3; ring++)
-                    Prop(c, "Reactor band", CylMesh, mRib, new Vector3(-1.6f, 0.45f + ring * 0.75f, z), Vector3.zero, new Vector3(1.08f, 0.04f, 1.08f));
-                Prop(c, "Reactor cap", CylMesh, mRib, new Vector3(-1.6f, 2.3f, z), Vector3.zero, new Vector3(0.7f, 0.12f, 0.7f));
+                // a power core: a glass tube around a glowing column, in a graphite housing
+                Prop(c, "Core base", CylMesh, mRib, new Vector3(-1.6f, 0.15f, z), Vector3.zero, new Vector3(1.1f, 0.15f, 1.1f));
+                Prop(c, "Core cap", CylMesh, mRib, new Vector3(-1.6f, 2.55f, z), Vector3.zero, new Vector3(1.1f, 0.15f, 1.1f));
+                Prop(c, "Core glow", CylMesh, mReactor, new Vector3(-1.6f, 1.35f, z), Vector3.zero, new Vector3(0.28f, 1.05f, 0.28f));
+                Prop(c, "Core glass", CylMesh, mGlass, new Vector3(-1.6f, 1.35f, z), Vector3.zero, new Vector3(0.8f, 1.05f, 0.8f), true);
+                foreach (float a in new[] { 0f, 120f, 240f })
+                    Prop(c, "Core strut", Cube, mPanel, new Vector3(-1.6f, 1.35f, z) + Quaternion.Euler(0f, a, 0f) * new Vector3(0.48f, 0f, 0f), new Vector3(0f, a, 0f), new Vector3(0.08f, 2.2f, 0.12f));
             }
-            Prop(c, "Coolant pipe", CylMesh, mTrim, new Vector3(-1.6f, 2.55f, -2.3f), new Vector3(90f, 0f, 0f), new Vector3(0.14f, 1.5f, 0.14f));
-            Prop(c, "Coolant pipe", CylMesh, mGlowBlue, new Vector3(-2.15f, 0.5f, -2.3f), new Vector3(90f, 0f, 0f), new Vector3(0.1f, 1.9f, 0.1f));
+            Prop(c, "Core link", CylMesh, mRib, new Vector3(-1.6f, 2.68f, -2.3f), new Vector3(90f, 0f, 0f), new Vector3(0.12f, 1.0f, 0.12f));
             var levers = new Transform[2]; var lamps = new Renderer[2];
             string[] lbl = { "Main thrusters", "Power thrusters" }; string[] kinds = { "main", "power" };
             for (int i = 0; i < 2; i++)
@@ -458,23 +497,35 @@ namespace Wanderer.EditorTools
                 lamps[i] = Prop(c, "Switch lamp", Ball, mLampOn, new Vector3(CabW - 0.4f, 1.5f, z + 0.22f), Vector3.zero, Vector3.one * 0.09f).GetComponent<Renderer>();
                 Use(c, kinds[i], lbl[i], new Vector3(CabW - 0.8f, 1.2f, z), 1.5f);
             }
-            Lamp(c, new Vector3(0f, CabH - 0.12f, -2.3f), new Color(1f, 0.75f, 0.5f), 6f, 1.6f);
+            Lamp(c, new Vector3(0f, CabH - 0.12f, -2.3f), new Color(0.92f, 0.96f, 1f), 6f, 1.5f);
             var coreLight = new GameObject("Reactor light"); coreLight.transform.SetParent(c, false); coreLight.transform.localPosition = new Vector3(-1.0f, 1.3f, -2.3f);
-            var cl = coreLight.AddComponent<Light>(); cl.type = LightType.Point; cl.color = new Color(1f, 0.55f, 0.2f); cl.range = 4.5f; cl.intensity = 1.4f;
+            var cl = coreLight.AddComponent<Light>(); cl.type = LightType.Point; cl.color = new Color(0.4f, 0.85f, 1f); cl.range = 4.5f; cl.intensity = 1.2f;
 
-            // ---- cargo bay: tie-down rails, crates, the parked rover, the rear ramp
-            foreach (float sx in new[] { -1.7f, 1.7f })
-                Box(c, "Tie-down rail", new Vector3(sx, 0.02f, -7f), new Vector3(0.08f, 0.04f, 4.6f), mRib, false);
-            Box(c, "Crate", new Vector3(-1.85f, 0.4f, -5.2f), new Vector3(0.8f, 0.8f, 0.8f), mTrim);
-            Box(c, "Crate", new Vector3(-1.85f, 1.05f, -5.2f), new Vector3(0.6f, 0.5f, 0.6f), mRib);
-            Box(c, "Crate", new Vector3(1.9f, 0.35f, -5.1f), new Vector3(0.7f, 0.7f, 1.0f), mRib);
-            var garageRover = new GameObject("Parked rover");
-            garageRover.transform.SetParent(c, false);
-            garageRover.transform.localPosition = new Vector3(0f, 0f, -7.3f);
-            RoverModel(garageRover.transform, false);
-            foreach (var r in garageRover.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.On;
-            Box(garageRover.transform, "Rover blocker", new Vector3(0f, 1f, 0f), new Vector3(2.4f, 2f, 4.2f), mPanel, true).GetComponent<MeshRenderer>().enabled = false;
-            Use(c, "rover", "Drive the rover out (rear ramp)", new Vector3(0f, 1.2f, -5.0f), 1.8f);
+            // ---- equipment bay: suit alcoves, a workbench, storage, the rear ramp
+            foreach (float sx in new[] { -1f, 1f })
+                for (int k = 0; k < 2; k++)
+                {
+                    float z = -5.6f - k * 1.2f;
+                    Box(c, "Suit alcove", new Vector3(sx * (CabW - 0.35f), 1.15f, z), new Vector3(0.7f, 2.3f, 1.05f), mPanel);
+                    Box(c, "Alcove back", new Vector3(sx * (CabW - 0.69f), 1.25f, z), new Vector3(0.02f, 1.9f, 0.9f), mRib, false);
+                    Box(c, "Alcove light", new Vector3(sx * (CabW - 0.69f), 2.22f, z), new Vector3(0.03f, 0.03f, 0.8f), mStripGlow, false);
+                    float x = sx * (CabW - 0.82f);
+                    Prop(c, "Suit torso", Cube, mBed, new Vector3(x, 1.45f, z), Vector3.zero, new Vector3(0.28f, 0.6f, 0.45f));
+                    Prop(c, "Suit pack", Cube, mPanel, new Vector3(x + sx * 0.18f, 1.5f, z), Vector3.zero, new Vector3(0.14f, 0.5f, 0.38f));
+                    Prop(c, "Suit helmet", Ball, mPanel, new Vector3(x, 1.95f, z), Vector3.zero, Vector3.one * 0.32f);
+                    Prop(c, "Suit visor", Ball, mDark, new Vector3(x - sx * 0.07f, 1.95f, z), Vector3.zero, new Vector3(0.24f, 0.22f, 0.26f));
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        Prop(c, "Suit arm", CylMesh, mBed, new Vector3(x, 1.38f, z + side * 0.3f), Vector3.zero, new Vector3(0.12f, 0.28f, 0.12f));
+                        Prop(c, "Suit leg", CylMesh, mBed, new Vector3(x, 0.78f, z + side * 0.11f), Vector3.zero, new Vector3(0.15f, 0.36f, 0.15f));
+                    }
+                }
+            Prop(c, "Workbench", Cube, mPanel, new Vector3(0f, 0.45f, -8.3f), Vector3.zero, new Vector3(2.0f, 0.9f, 0.7f), true);
+            Prop(c, "Bench top", Cube, mRib, new Vector3(0f, 0.91f, -8.3f), Vector3.zero, new Vector3(2.05f, 0.03f, 0.75f));
+            Prop(c, "Tool case", Cube, mDark, new Vector3(-0.5f, 1.0f, -8.35f), new Vector3(0f, 12f, 0f), new Vector3(0.5f, 0.15f, 0.3f));
+            Prop(c, "Scanner", Cube, ScreenMat("BenchScreen", 61, new Color(0.35f, 0.85f, 1f)), new Vector3(0.45f, 1.15f, -8.55f), new Vector3(-12f, 0f, 0f), new Vector3(0.6f, 0.38f, 0.02f));
+            Box(c, "Crate", new Vector3(1.75f, 0.35f, -4.2f), new Vector3(0.7f, 0.7f, 0.7f), mPanel);
+            Box(c, "Crate band", new Vector3(1.75f, 0.35f, -4.2f), new Vector3(0.72f, 0.06f, 0.72f), mRib, false);
             var garageSpawn = new GameObject("Garage spawn").transform;
             garageSpawn.SetParent(c, false); garageSpawn.localPosition = new Vector3(0f, 0.1f, -3.8f); garageSpawn.localRotation = Quaternion.identity;
             Lamp(c, new Vector3(0f, CabH - 0.12f, -7.0f), new Color(1f, 0.96f, 0.88f), 7f, 1.8f, true);
@@ -489,7 +540,7 @@ namespace Wanderer.EditorTools
             // the cockpit screen: a camera above the shuttle's canopy, rendering only while you are inside
             var nose = new GameObject("Nose camera");
             nose.transform.SetParent(ship.transform, false);
-            nose.transform.localPosition = new Vector3(0f, ShuttleHeight + 0.6f, ShuttleLength * 0.22f);
+            nose.transform.localPosition = new Vector3(0f, BodyY + 1.75f, 6.3f);       // inside the canopy
             nose.transform.localRotation = Quaternion.Euler(6f, 0f, 0f);
             var ncam = nose.AddComponent<Camera>();
             ncam.targetTexture = screenRT;
@@ -505,7 +556,6 @@ namespace Wanderer.EditorTools
             ic.mainLamp = lamps[0]; ic.powerLamp = lamps[1];
             ic.lampOn = mLampOn; ic.lampOff = mLampOff;
             ic.holo = holo.transform;
-            ic.garageRover = garageRover;
             ic.noseCam = ncam;
             return ic;
         }

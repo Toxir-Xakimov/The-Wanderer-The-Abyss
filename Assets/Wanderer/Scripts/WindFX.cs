@@ -185,6 +185,8 @@ namespace Wanderer
             vel.orbitalY = new ParticleSystem.MinMaxCurve(2.5f, 4f);
             vel.radial = new ParticleSystem.MinMaxCurve(0.4f, 0.9f);
             vel.y = new ParticleSystem.MinMaxCurve(3.5f, 7f);
+            vel.x = new ParticleSystem.MinMaxCurve(0f, 0f); vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);   // every axis in the same (two-constant) mode
+            vel.orbitalX = new ParticleSystem.MinMaxCurve(0f, 0f); vel.orbitalZ = new ParticleSystem.MinMaxCurve(0f, 0f);
             var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 2.2f));
             var fade = ps.colorOverLifetime; fade.enabled = true;
             var g = new Gradient();

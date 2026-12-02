@@ -1,56 +1,87 @@
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Wanderer.EditorTools
 {
-    /// <summary>Tall waving grass over the green ground of Earth and Verdis (terrain detail layers).</summary>
+    /// <summary>
+    /// The ground's small detail (terrain detail layers): tall waving grass on Earth and Verdis, and on every world
+    /// pebbles, stones and flat slabs - thick on gravel and scree below cliffs, thinner on open ground.
+    /// </summary>
     public static partial class PlanetBuilder
     {
         static bool HasGrass => P.id == "Earth" || P.id == "Verdis";
 
+        /// <summary>A small rock as a detail prefab (low-poly mesh, instanced material).</summary>
+        static GameObject PebblePrefab(int i, Material mat)
+        {
+            EnsureRocks();
+            var go = new GameObject("Pebble" + i);
+            go.AddComponent<MeshFilter>().sharedMesh = rockHulls[i % rockHulls.Length];
+            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, Gen + "/Pebble" + i + ".prefab");
+            Object.DestroyImmediate(go);
+            return prefab;
+        }
+
         static void PlantGrass(Terrain t)
         {
-            if (!HasGrass) return;
             var td = t.terrainData;
-            var tall = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/grass_tall.png");
-            var shortG = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/grass_short.png");
-            Color healthy = P.earth ? new Color(0.42f, 0.62f, 0.26f) : new Color(0.38f, 0.66f, 0.32f);
-            Color dry = P.earth ? new Color(0.68f, 0.66f, 0.36f) : new Color(0.52f, 0.66f, 0.3f);
-            td.detailPrototypes = new[]
+            var protos = new List<DetailPrototype>();
+            if (HasGrass)
             {
-                new DetailPrototype
+                var tall = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/grass_tall.png");
+                var shortG = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/grass_short.png");
+                Color healthy = P.id == "Earth" ? new Color(0.42f, 0.62f, 0.26f) : new Color(0.38f, 0.66f, 0.32f);
+                Color dry = P.id == "Earth" ? new Color(0.68f, 0.66f, 0.36f) : new Color(0.52f, 0.66f, 0.3f);
+                protos.Add(new DetailPrototype
                 {
                     prototypeTexture = tall, renderMode = DetailRenderMode.Grass,
-                    minWidth = 1.6f, maxWidth = 2.6f, minHeight = 1.1f, maxHeight = 1.9f,       // waist-high grass
+                    minWidth = 1.6f, maxWidth = 2.6f, minHeight = 1.1f, maxHeight = 1.9f,
                     noiseSpread = 0.35f, healthyColor = healthy, dryColor = dry, useInstancing = false,
-                },
-                new DetailPrototype
+                });
+                protos.Add(new DetailPrototype
                 {
                     prototypeTexture = shortG, renderMode = DetailRenderMode.Grass,
                     minWidth = 1.4f, maxWidth = 2.2f, minHeight = 0.6f, maxHeight = 1.1f,
                     noiseSpread = 0.5f, healthyColor = healthy * 1.08f, dryColor = dry, useInstancing = false,
-                },
-            };
+                });
+            }
+            // pebbles and stones are drawn at runtime around the player (PebbleField, GPU instanced)
+            EnsureRocks();
+            var pm = new Material(rockMat) { name = "Pebbles", enableInstancing = true };
+            pm.SetColor("_BaseColor", Color.Lerp(P.rockColor * 0.7f, new Color(0.36f, 0.35f, 0.34f), 0.35f));
+            pm.SetTextureScale("_BaseMap", Vector2.one);
+            pm = Save(pm, Gen + "/Pebbles.mat");
+            var pf = new GameObject("Pebbles").AddComponent<PebbleField>();
+            pf.meshes = new[] { rockMeshes[0], rockMeshes[1], rockMeshes[2] };
+            pf.material = pm; pf.seed = P.seed;
+            pf.density = P.id == "Earth" || P.id == "Verdis" ? 0.6f : 1f;
+            pf.grassLayerCut = HasGrass ? 1f : 0f;
+            pf.seaLevel = P.ocean ? P.seaLevel + 0.2f : -9999f;
+            td.detailPrototypes = protos.ToArray();
             td.wavingGrassTint = Color.white;
             td.wavingGrassStrength = 0.6f;
             td.wavingGrassSpeed = 0.7f;
             td.wavingGrassAmount = 0.65f;
 
-            const int DR = 4096;
+            int DR = HasGrass ? 4096 : 64;
             td.SetDetailResolution(DR, 32);
             td.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
 
-            // where it grows: the green ground layer, flat enough, dry land, thinner under the forest canopy
             int AR = td.alphamapResolution;
             var a = td.GetAlphamaps(0, 0, AR, AR);
-            var layerTall = new int[DR, DR];
-            var layerShort = new int[DR, DR];
+            var layers = new int[protos.Count][,];
+            for (int i = 0; i < layers.Length; i++) layers[i] = new int[DR, DR];
             float S = Size;
-            float cellM = S / DR;
-            float perCell = Mathf.Clamp(cellM * cellM * 4.5f, 8f, 36f);                  // about 4.5 tufts per m²
+            float cellM = S / DR, area = cellM * cellM;
+            float grassPerCell = Mathf.Clamp(area * 4.5f, 8f, 36f);
+            float sea = P.ocean ? P.seaLevel + 0.3f : -9999f;
             for (int iz = 0; iz < DR; iz++)
             {
-                if (iz % 256 == 0) EditorUtility.DisplayProgressBar("Wanderer", "Grass", 0.77f + 0.02f * iz / DR);
+                if (iz % 256 == 0) EditorUtility.DisplayProgressBar("Wanderer", "Grass and pebbles", 0.77f + 0.02f * iz / DR);
                 float v = (iz + 0.5f) / DR;
                 int az = Mathf.Min(AR - 1, (int)(v * AR));
                 float z = (v - 0.5f) * S;
@@ -58,28 +89,33 @@ namespace Wanderer.EditorTools
                 {
                     float u = (ix + 0.5f) / DR;
                     int ax = Mathf.Min(AR - 1, (int)(u * AR));
-                    float green = a[az, ax, 0];
-                    if (green < 0.35f) continue;
                     float x = (u - 0.5f) * S;
                     if (x * x + z * z < 26f * 26f) continue;                                  // the landing pad stays clear
-                    float meadow = 0.55f + 0.45f * Fbm(x * 0.004f + 13f, z * 0.004f, 3);     // tall meadows and shorter patches
-                    float k = Smooth(0.35f, 0.75f, green) * (1f - ForestK(x, z) * 0.7f);
-                    float n = perCell * k * Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(meadow * 1.4f));
-                    int count = Mathf.FloorToInt(n + (float)rng.NextDouble());
-                    if (count <= 0) continue;
-                    float tallShare = Smooth(0.35f, 0.8f, meadow);
-                    int c1 = Mathf.RoundToInt(count * tallShare);
-                    layerTall[iz, ix] = c1;
-                    layerShort[iz, ix] = count - c1;
+                    float ground = a[az, ax, 0], patch = a[az, ax, 1], cliff = a[az, ax, 2], gravel = a[az, ax, 3];
+                    if (sea > -9000f && td.GetInterpolatedHeight(u, v) + t.transform.position.y < sea) continue;
+
+                    float grassK = 0f;
+                    if (HasGrass && ground >= 0.35f)
+                    {
+                        float meadow = 0.55f + 0.45f * Fbm(x * 0.004f + 13f, z * 0.004f, 3);
+                        grassK = Smooth(0.35f, 0.75f, ground) * (1f - ForestK(x, z) * 0.7f);
+                        float n = grassPerCell * grassK * Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(meadow * 1.4f));
+                        int count = Mathf.FloorToInt(n + (float)rng.NextDouble());
+                        if (count > 0)
+                        {
+                            float tallShare = Smooth(0.35f, 0.8f, meadow);
+                            int c1 = Mathf.RoundToInt(count * tallShare);
+                            layers[0][iz, ix] = c1; layers[1][iz, ix] = count - c1;
+                        }
+                    }
                 }
             }
-            td.SetDetailLayer(0, 0, 0, layerTall);
-            td.SetDetailLayer(0, 0, 1, layerShort);
-            t.detailObjectDistance = 160f;
+            for (int i = 0; i < layers.Length; i++) td.SetDetailLayer(0, 0, i, layers[i]);
+            t.detailObjectDistance = HasGrass ? 160f : 140f;
             t.detailObjectDensity = 1f;
             t.drawTreesAndFoliage = true;
             EditorUtility.SetDirty(td);
-            Mark("grass planted");
+            Mark("grass and pebbles planted");
         }
     }
 }

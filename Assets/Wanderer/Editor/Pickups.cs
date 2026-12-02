@@ -75,22 +75,22 @@ namespace Wanderer.EditorTools
 
             System.Action<string, Vector3, string> Make = (kind, at, id) =>
             {
-                var L = look[kind];
                 var go = new GameObject("Pickup " + kind);
                 go.transform.SetParent(parent);
-                go.transform.position = at + Vector3.up * (kind == "coil" ? 1.6f : 1f);
-                var core = Part(go.transform, "Core", L.mesh, L.mat, Vector3.zero, Vector3.zero, L.scale);
-                core.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-                var lg = new GameObject("Glow"); lg.transform.SetParent(go.transform, false);
-                var l = lg.AddComponent<Light>(); l.type = LightType.Point; l.color = L.glow; l.range = 7f; l.intensity = 2.5f; l.shadows = LightShadows.None;
-                if (L.beam)
+                go.transform.position = at + Vector3.down * 0.05f;
+                // sit level with the slope a little, turned at random
+                var u = new Vector2(at.x / Size + 0.5f, at.z / Size + 0.5f);
+                Vector3 n = t.terrainData.GetInterpolatedNormal(u.x, u.y);
+                go.transform.rotation = Quaternion.FromToRotation(Vector3.up, Vector3.Lerp(Vector3.up, n, 0.6f)) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                PropModel(kind, go.transform, rng);
+                if (kind == "fuel" || kind == "coil")
                 {
-                    if (!beams.ContainsKey(kind)) beams[kind] = BeamMat("Beam_" + kind, L.glow * 0.35f);
-                    var b = Part(go.transform, "Beam", Resources.GetBuiltinResource<Mesh>("Cylinder.fbx"), beams[kind], new Vector3(0f, 40f, 0f), Vector3.zero, new Vector3(0.35f, 40f, 0.35f));
-                    b.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                    var lg = new GameObject("Glow"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = Vector3.up * 0.8f;
+                    var l = lg.AddComponent<Light>(); l.type = LightType.Point; l.color = kind == "coil" ? new Color(0.9f, 0.4f, 1f) : new Color(0.6f, 1f, 0.3f);
+                    l.range = 5f; l.intensity = 1.2f; l.shadows = LightShadows.None;
                 }
                 var pk = go.AddComponent<Pickup>();
-                pk.kind = kind; pk.id = P.id + ":" + id; pk.core = core.transform;
+                pk.kind = kind; pk.id = P.id + ":" + id; pk.core = null;
             };
 
             for (int i = 0; i < counts[0]; i++) Make("scrap", Spot(P.id == "KeplerAsh" ? 20f : 300f, P.id == "KeplerAsh" ? 90f : 150f * KS), "scrap:" + i);

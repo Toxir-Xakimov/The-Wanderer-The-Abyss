@@ -76,9 +76,10 @@ var astronaut = BuildPlayer(terrain); Mark("done BuildPlayer");
             ship.pilot = astronaut;
             EditorUtility.DisplayProgressBar("Wanderer", "Ship cabin and rover", 0.92f);
             var cabin = BuildInterior(ship, astronaut); Mark("done BuildInterior");
-            cabin.rover = BuildRover(ship, astronaut); Mark("done BuildRover");
             if (P.id == "KeplerAsh") ship.smoke = WreckSmoke(ship.transform);
             PlacePickups(terrain);
+            EditorUtility.DisplayProgressBar("Wanderer", "Landmarks", 0.93f);
+            Landmarks(terrain);
             BuildAudio(); Mark("done BuildAudio");
             EditorUtility.DisplayProgressBar("Wanderer", "Post-processing", 0.95f);
 BuildFarGround(); Mark("done BuildFarGround");
@@ -309,7 +310,7 @@ BuildFarGround(); Mark("done BuildFarGround");
                     for (int j = 0; j < n; j++)
                     {
                         int q = start + i * (n + 1) + j;
-                        tris.AddRange(new[] { q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1 });
+                        tris.AddRange(new[] { q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2 });   // outward-facing
                     }
             }
             var mesh = new Mesh { name = "Rock" + seed };
@@ -458,8 +459,8 @@ BuildFarGround(); Mark("done BuildFarGround");
             ShipModel(tr, out flame, out fl);
 
             var col = ship.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, ShuttleHeight * 0.5f, 0f);
-            col.size = new Vector3(ShuttleWidth * 0.8f, ShuttleHeight, ShuttleLength * 0.95f);
+            col.center = new Vector3(0f, 3.0f, 0f);                     // the fuselage (you can walk under the wings)
+            col.size = new Vector3(5.0f, 4.4f, ShuttleLength * 0.97f);
 
             ParticleSystem dust = null;
             var baseDust = AssetDatabase.LoadAssetAtPath<Material>("Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat");
@@ -516,27 +517,62 @@ BuildFarGround(); Mark("done BuildFarGround");
             ctl.planetId = P.scene;
             ctl.landingZone = P.half - 500f;
             ctl.hazeColor = P.haze;
-            ctl.centreHeight = ShuttleHeight * 0.6f;
+            ctl.centreHeight = 3.2f;
             return ctl;
         }
 
-        /// <summary>A huge flat ring of sand around the map, so from high up the world fades into haze instead of ending.</summary>
+        /// <summary>
+        /// The land beyond the map: a ring that starts exactly at the terrain's edge (same heights), rolls on into
+        /// low hills and falls away with the planet's curvature, so from the air you see a horizon, not a square.
+        /// </summary>
         static void BuildFarGround()
         {
-            float r0 = Size * 0.5f + 150f, r1 = 40000f, y = 4f;
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-            Vector3[] inner = { new Vector3(-r0, y, -r0), new Vector3(r0, y, -r0), new Vector3(r0, y, r0), new Vector3(-r0, y, r0) };
-            Vector3[] outer = { new Vector3(-r1, y, -r1), new Vector3(r1, y, -r1), new Vector3(r1, y, r1), new Vector3(-r1, y, r1) };
-            for (int i = 0; i < 4; i++) { v.Add(inner[i]); v.Add(outer[i]); }
-            foreach (var p in v) uv.Add(new Vector2(p.x / 40f, p.z / 40f));
-            for (int i = 0; i < 4; i++)
+            var t = Object.FindFirstObjectByType<Terrain>();
+            const int A = 320, Rn = 72;
+            const float reach = 46000f, Rp = 30000f;
+            float half = Size * 0.5f;
+            var v = new List<Vector3>(A * Rn); var uv = new List<Vector2>(A * Rn); var tri = new List<int>();
+            float avg = 0f;
+            var edge = new float[A];
+            for (int j = 0; j < A; j++)
             {
-                int a = i * 2, b = i * 2 + 1, c = ((i + 1) % 4) * 2, d = ((i + 1) % 4) * 2 + 1;
-                tri.AddRange(new[] { a, c, b, b, c, d });
+                float a = j / (float)A * Mathf.PI * 2f, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                float rE = half / Mathf.Max(Mathf.Abs(c), Mathf.Abs(s));
+                float x = c * (rE - 3f), z = s * (rE - 3f);
+                edge[j] = t != null ? GroundY(t, x, z) : 4f;
+                avg += edge[j] / A;
             }
-            var m = new Mesh { name = "FarGround" };
-            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateNormals(); m.RecalculateBounds();
-            if (m.normals[0].y < 0f) { tri.Reverse(); m.SetTriangles(tri, 0); m.RecalculateNormals(); }
+            float baseLevel = P.ocean ? Mathf.Max(P.seaLevel + 6f, avg * 0.5f) : avg * 0.7f;
+            float amp = P.ocean ? 90f : 240f;
+            for (int j = 0; j < A; j++)
+            {
+                float a = j / (float)A * Mathf.PI * 2f, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                float rE = half / Mathf.Max(Mathf.Abs(c), Mathf.Abs(s));
+                for (int i = 0; i < Rn; i++)
+                {
+                    float f = i / (float)(Rn - 1);
+                    float d = reach * Mathf.Pow(f, 2.3f);
+                    float r = rE + d, x = c * r, z = s * r;
+                    float w = Smooth(0f, 1800f, d);
+                    float hills = baseLevel + amp * (Fbm(x * 0.00042f + 3.1f, z * 0.00042f - 7.7f, 5) + 0.35f * Ridged(x * 0.0011f, z * 0.0011f, 3, 2f));
+                    float y = Mathf.Lerp(edge[j], hills, w) - d * d / (2f * Rp);
+                    v.Add(new Vector3(x, y, z));
+                    uv.Add(new Vector2(x / 60f, z / 60f));
+                }
+            }
+            for (int j = 0; j < A; j++)
+            {
+                int j2 = (j + 1) % A;
+                for (int i = 0; i < Rn - 1; i++)
+                {
+                    int q = j * Rn + i, q2 = j2 * Rn + i;
+                    tri.AddRange(new[] { q, q2, q + 1, q + 1, q2, q2 + 1 });
+                }
+            }
+            var m = new Mesh { name = "FarGround", indexFormat = IndexFormat.UInt32 };
+            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateNormals();
+            if (m.normals[Rn / 2].y < 0f) { tri.Reverse(); m.SetTriangles(tri, 0); m.RecalculateNormals(); }
+            m.RecalculateBounds();
             var mat = Lit("FarGround", P.farColor, 0.05f, AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/" + P.farTex), Vector2.one);
             var go = new GameObject("Far ground");
             go.AddComponent<MeshFilter>().sharedMesh = Save(m, Gen + "/FarGround.asset");
@@ -1006,29 +1042,23 @@ BuildFarGround(); Mark("done BuildFarGround");
             data.antialiasingQuality = AntialiasingQuality.High;
             data.renderShadows = true;
 
-            // the flashlight: a torch in the right hand + a bright spot light with shadows
-            var torch = new GameObject("Flashlight");
+            // the helmet lamp: a spot light just above the visor (no torch floating in front of you)
+            var torch = new GameObject("Helmet lamp");
             torch.transform.SetParent(head.transform, false);
-            torch.transform.localPosition = new Vector3(0.22f, -0.22f, 0.42f);
-            var cyl = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
-            var torchMat = Lit("Torch", new Color(0.13f, 0.14f, 0.16f), 0.6f);
-            var lensMat = Lit("TorchLens", Color.white, 0.9f, null, null, new Color(0.9f, 0.85f, 0.75f));
-            Part(torch.transform, "Body", cyl, torchMat, Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(0.05f, 0.12f, 0.05f));
-            Part(torch.transform, "Lens", cyl, lensMat, new Vector3(0f, 0f, 0.125f), new Vector3(90f, 0f, 0f), new Vector3(0.062f, 0.006f, 0.062f));
-
+            torch.transform.localPosition = new Vector3(0f, 0.12f, 0.12f);
             var beamGo = new GameObject("Beam");
             beamGo.transform.SetParent(head.transform, false);
-            beamGo.transform.localPosition = new Vector3(0.22f, -0.22f, 0.6f);   // just in front of the lens
+            beamGo.transform.localPosition = new Vector3(0f, 0.12f, 0.15f);
+            beamGo.transform.localRotation = Quaternion.Euler(4f, 0f, 0f);
             var beam = beamGo.AddComponent<Light>();
             beam.type = LightType.Spot;
-            beam.range = 120f;
-            beam.spotAngle = 70f;
-            beam.innerSpotAngle = 28f;
-            beam.intensity = 150f;
-            beam.color = new Color(1f, 0.95f, 0.86f);
+            beam.range = 110f;
+            beam.spotAngle = 68f;
+            beam.innerSpotAngle = 26f;
+            beam.intensity = 130f;
+            beam.color = new Color(1f, 0.96f, 0.9f);
             beam.shadows = LightShadows.Soft;
             beam.shadowNearPlane = 0.3f;
-            foreach (var r in torch.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
 
 
             // fine dust drifting on the wind

@@ -29,9 +29,28 @@ namespace Wanderer
                 core.localPosition = new Vector3(0f, baseY + Mathf.Sin(Time.time * 1.8f + phase) * 0.15f, 0f);
             }
             var a = AstronautController.Current;
-            if (a == null || !a.isActiveAndEnabled) return;
+            if (a == null || !a.isActiveAndEnabled || GameMenu.Blocked) return;
             Vector3 d = a.transform.position - transform.position;
-            if (new Vector2(d.x, d.z).sqrMagnitude < 2.2f * 2.2f && Mathf.Abs(d.y) < 3.5f) Collect();
+            if (new Vector2(d.x, d.z).sqrMagnitude < 3f * 3f && Mathf.Abs(d.y) < 3.5f)
+            {
+                Hud.Prompt("E   " + Label());
+                var kb = UnityEngine.InputSystem.Keyboard.current;
+                if (kb != null && kb.eKey.wasPressedThisFrame) Collect();
+            }
+        }
+
+        string Label()
+        {
+            switch (kind)
+            {
+                case "scrap": return "Salvage the scrap metal";
+                case "fuel": return "Break off the fuel crystals";
+                case "o2": return "Take the oxygen canisters";
+                case "food": return "Take the rations";
+                case "cache": return "Open the old lander's supply case";
+                case "coil": return "Take the Warp Coil";
+                default: return "Pick up";
+            }
         }
 
         void Collect()
