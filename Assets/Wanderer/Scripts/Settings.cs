@@ -59,8 +59,12 @@ namespace Wanderer
             if (urp != null)
             {
                 urp.renderScale = Quality == "low" ? 0.8f : 1f;
+                // low draws fewer pixels and sharpens them back up with FSR; medium / high stay at full resolution
+                urp.upscalingFilter = Quality == "low" ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
                 urp.shadowDistance = Quality == "low" ? 140f : Quality == "medium" ? 260f : 420f;
-                urp.msaaSampleCount = Quality == "high" ? 4 : Quality == "medium" ? 2 : 1;
+                urp.shadowCascadeCount = Quality == "low" ? 2 : Quality == "medium" ? 3 : 4;
+                // the cameras already smooth edges with SMAA, so MSAA on top is only kept for high
+                urp.msaaSampleCount = Quality == "high" ? 4 : 1;
             }
             ApplyToScene();
         }
@@ -70,6 +74,11 @@ namespace Wanderer
         {
             foreach (var v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
                 if (v.sharedProfile != null && v.sharedProfile.TryGet<Bloom>(out var bloom)) bloom.active = Glow;
+            // softer (more expensive) sun shadow filtering only where it is worth it
+            var soft = Quality == "low" ? SoftShadowQuality.Low : Quality == "medium" ? SoftShadowQuality.Medium : SoftShadowQuality.High;
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.type == LightType.Directional && l.shadows == LightShadows.Soft)
+                    l.GetUniversalAdditionalLightData().softShadowQuality = soft;
             var t = Terrain.activeTerrain;
             if (t == null) return;
             t.detailObjectDistance = Quality == "low" ? 90f : Quality == "medium" ? 160f : 230f;
