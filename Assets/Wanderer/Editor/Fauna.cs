@@ -345,6 +345,71 @@ namespace Wanderer.EditorTools
             return root;
         }
 
+        /// <summary>
+        /// An animal modelled in Blender (Models/Animals/&lt;file&gt;.fbx): one smooth skinned mesh on a skeleton with bones
+        /// Body, Neck, Head, Tail, Hip_FL/FR/RL/RR and Knee_FL/FR/RL/RR. Each bone gets a model-aligned "base" with a
+        /// "joint" under it, so the Creature script can swing the joints exactly as it swings the coded animals' pivots.
+        /// Returns null if the model file isn't there.
+        /// </summary>
+        static GameObject ModelAnimal(string name, string file, Color fur, Color belly, float length, float scale = 1f)
+        {
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Models/Animals/" + file + ".fbx");
+            if (src == null) return null;
+            var root = new GameObject(name);
+            var model = Pivot(root.transform, "Model", Vector3.zero, Vector3.zero);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(src);
+            PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            inst.name = "Mesh";
+            inst.transform.SetParent(model, false);
+            var all = inst.GetComponentsInChildren<Transform>(true);
+            Transform F(string n) { foreach (var t in all) if (t.name == n) return t; return null; }
+            Transform bHead = F("Head"), bTail = F("Tail");
+            if (bHead == null || bTail == null) { Object.DestroyImmediate(root); return null; }
+
+            // face +Z, feet on the ground
+            Vector3 dir = bHead.position - bTail.position; dir.y = 0f;
+            inst.transform.rotation = Quaternion.FromToRotation(dir.normalized, Vector3.forward) * inst.transform.rotation;
+            var smr = inst.GetComponentInChildren<SkinnedMeshRenderer>();
+            smr.sharedMesh.RecalculateBounds();
+            var b = smr.bounds;
+            inst.transform.position += new Vector3(-b.center.x, -b.min.y, -b.center.z);
+
+            // materials by name
+            var mats = smr.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                string n = mats[i] != null ? mats[i].name : "";
+                mats[i] = n.StartsWith("Belly") ? FMat(name + "Belly", belly, 0.1f)
+                        : n.StartsWith("Dark") ? FMat(name + "Dark", new Color(0.05f, 0.04f, 0.035f), 0.4f, false)
+                        : n.StartsWith("Eye") ? FMat(name + "Eye", new Color(0.02f, 0.02f, 0.02f), 0.95f, false)
+                        : n.StartsWith("Antler") ? FMat("Antler", new Color(0.55f, 0.45f, 0.33f), 0.25f, false)
+                        : FMat(name + "Fur", fur, 0.12f);
+            }
+            smr.sharedMaterials = mats;
+            smr.shadowCastingMode = ShadowCastingMode.On;
+            smr.quality = SkinQuality.Bone4;
+
+            Transform Wrap(string n)
+            {
+                var bone = F(n); if (bone == null) return null;
+                var bas = new GameObject(n + " base").transform; bas.SetParent(bone.parent, false);
+                bas.position = bone.position; bas.rotation = model.rotation;
+                var joint = new GameObject(n + " joint").transform; joint.SetParent(bas, false);
+                bone.SetParent(joint, true);
+                return joint;
+            }
+            var body = Wrap("Body");
+            model.localScale = Vector3.one * scale;
+            var c = root.AddComponent<Creature>();
+            c.model = model; c.body = body; c.neck = Wrap("Neck"); c.head = Wrap("Head"); c.tail = Wrap("Tail");
+            c.hips = new[] { Wrap("Hip_FL"), Wrap("Hip_FR"), Wrap("Hip_RL"), Wrap("Hip_RR") };
+            c.knees = new[] { Wrap("Knee_FL"), Wrap("Knee_FR"), Wrap("Knee_RL"), Wrap("Knee_RR") };
+            c.legPhase = new[] { 0f, Mathf.PI, Mathf.PI, 0f };
+            c.gait = Creature.Gait.Quad;
+            c.stride = length * 0.6f; c.bodyHeight = body.localPosition.y;
+            return root;
+        }
+
         static void Stats(Creature c, string species, Creature.Mood mood, float walk, float run, float sense, float lose = 50f, float giveUp = 14f,
                           float dmg = 0f, float cd = 1f, float reach = 2f, string warn = null, float hover = 0f)
         {
@@ -360,19 +425,19 @@ namespace Wanderer.EditorTools
             switch (sp)
             {
                 case "deer":
-                    g = Quad("Deer", new Q { L = 1.5f, H = 1.25f, W = 0.24f, neck = 0.62f, neckUp = 48f, headL = 0.34f, headW = 0.11f, snout = 0.14f, ear = 0.1f, tail = 0.14f, leg = 0.045f,
+                    g = ModelAnimal("Deer", "Deer", new Color(0.4f, 0.27f, 0.17f), new Color(0.8f, 0.74f, 0.63f), 1.5f) ?? Quad("Deer", new Q { L = 1.5f, H = 1.25f, W = 0.24f, neck = 0.62f, neckUp = 48f, headL = 0.34f, headW = 0.11f, snout = 0.14f, ear = 0.1f, tail = 0.14f, leg = 0.045f,
                         fur = new Color(0.52f, 0.33f, 0.19f), belly = new Color(0.86f, 0.78f, 0.64f), antlers = true, hooves = true });
                     Stats(g.GetComponent<Creature>(), "deer", Creature.Mood.Peaceful, 1.6f, 10f, 20f); return g;
                 case "wolf":
-                    g = Quad("Wolf", new Q { bulk = 0.25f, L = 1.35f, H = 0.82f, W = 0.22f, neck = 0.22f, neckUp = 20f, headL = 0.3f, headW = 0.12f, snout = 0.2f, ear = 0.1f, tail = 0.45f, leg = 0.05f,
+                    g = ModelAnimal("Wolf", "Wolf", new Color(0.42f, 0.42f, 0.44f), new Color(0.78f, 0.76f, 0.72f), 1.35f) ?? Quad("Wolf", new Q { bulk = 0.25f, L = 1.35f, H = 0.82f, W = 0.22f, neck = 0.22f, neckUp = 20f, headL = 0.3f, headW = 0.12f, snout = 0.2f, ear = 0.1f, tail = 0.45f, leg = 0.05f,
                         fur = new Color(0.42f, 0.42f, 0.44f), belly = new Color(0.78f, 0.76f, 0.72f) });
                     Stats(g.GetComponent<Creature>(), "wolf", Creature.Mood.Hunter, 1.8f, 8.0f, 26f, 60f, 14f, 7f, 0.9f, 1.9f, "Wolves!"); return g;
                 case "bear":
-                    g = Quad("Bear", new Q { bulk = 0.36f, hump = true, L = 2.0f, H = 1.25f, W = 0.5f, neck = 0.2f, neckUp = 8f, headL = 0.42f, headW = 0.22f, snout = 0.18f, ear = 0.1f, tail = 0.06f, leg = 0.15f,
+                    g = ModelAnimal("Bear", "Bear", new Color(0.3f, 0.2f, 0.12f), new Color(0.48f, 0.36f, 0.24f), 2f) ?? Quad("Bear", new Q { bulk = 0.36f, hump = true, L = 2.0f, H = 1.25f, W = 0.5f, neck = 0.2f, neckUp = 8f, headL = 0.42f, headW = 0.22f, snout = 0.18f, ear = 0.1f, tail = 0.06f, leg = 0.15f,
                         fur = new Color(0.3f, 0.2f, 0.12f), belly = new Color(0.36f, 0.25f, 0.16f) });
                     Stats(g.GetComponent<Creature>(), "bear", Creature.Mood.Hunter, 1.3f, 7.2f, 18f, 45f, 12f, 16f, 1.4f, 2.6f, "A bear is charging!"); return g;
                 case "polarbear":
-                    g = Quad("PolarBear", new Q { bulk = 0.34f, L = 2.3f, H = 1.35f, W = 0.52f, neck = 0.38f, neckUp = 10f, headL = 0.44f, headW = 0.2f, snout = 0.22f, ear = 0.08f, tail = 0.05f, leg = 0.15f,
+                    g = ModelAnimal("PolarBear", "Bear", new Color(0.93f, 0.91f, 0.86f), new Color(0.88f, 0.86f, 0.8f), 2.3f, 1.12f) ?? Quad("PolarBear", new Q { bulk = 0.34f, L = 2.3f, H = 1.35f, W = 0.52f, neck = 0.38f, neckUp = 10f, headL = 0.44f, headW = 0.2f, snout = 0.22f, ear = 0.08f, tail = 0.05f, leg = 0.15f,
                         fur = new Color(0.93f, 0.91f, 0.86f), belly = new Color(0.86f, 0.84f, 0.78f) });
                     Stats(g.GetComponent<Creature>(), "polar bear", Creature.Mood.Hunter, 1.2f, 7.0f, 22f, 50f, 12f, 20f, 1.5f, 2.8f, "A polar bear has seen you!"); return g;
                 case "grazer":

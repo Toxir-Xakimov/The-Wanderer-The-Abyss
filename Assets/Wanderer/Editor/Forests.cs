@@ -148,6 +148,15 @@ namespace Wanderer.EditorTools
 
         static Material TreeMat(string name, Color c, float smooth)
         {
+            // update an existing material in place: deleting and re-creating it would leave the already-loaded tree
+            // prefabs pointing at a dead material, and the terrain then refuses to draw those trees
+            var old = AssetDatabase.LoadAssetAtPath<Material>(Gen + "/" + name + ".mat");
+            if (old != null)
+            {
+                old.SetColor("_BaseColor", c); old.SetFloat("_Smoothness", smooth); old.enableInstancing = true;
+                EditorUtility.SetDirty(old);
+                return old;
+            }
             var m = Lit(name, c, smooth);
             m.enableInstancing = true;
             return m;
@@ -175,7 +184,10 @@ namespace Wanderer.EditorTools
                         float h;
                         var mesh = kind == 1 ? Pine(1100 + v * 7, lod, out h) : Broadleaf(2200 + v * 7, lod, out h);
                         H = h;
-                        mesh = Save(mesh, dir + "/" + mesh.name + ".asset");
+                        string mp = dir + "/" + mesh.name + ".asset";
+                        var oldMesh = AssetDatabase.LoadAssetAtPath<Mesh>(mp);
+                        if (oldMesh != null) { EditorUtility.CopySerialized(mesh, oldMesh); EditorUtility.SetDirty(oldMesh); mesh = oldMesh; }
+                        else mesh = Save(mesh, mp);
                         var child = new GameObject("LOD" + lod);
                         child.transform.SetParent(root.transform, false);
                         child.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -248,6 +260,7 @@ namespace Wanderer.EditorTools
             var protos = new TreePrototype[prefabs.Length];
             for (int i = 0; i < prefabs.Length; i++) protos[i] = new TreePrototype { prefab = prefabs[i] };
             td.treePrototypes = protos;
+            td.RefreshPrototypes();
 
             var trees = new List<TreeInstance>();
             const float spacing = 8.5f;
