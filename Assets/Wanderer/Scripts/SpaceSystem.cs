@@ -129,7 +129,7 @@ namespace Wanderer
             if (sunDisc != null)
             {
                 var mpb = new MaterialPropertyBlock();
-                mpb.SetColor("_EmissionColor", sunCol * 9f);
+                mpb.SetColor("_EmissionColor", sunCol * 2.6f);
                 sunDisc.GetComponent<Renderer>().SetPropertyBlock(mpb);
             }
             var corona = GameObject.Find("Corona");

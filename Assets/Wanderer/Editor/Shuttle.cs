@@ -226,6 +226,7 @@ namespace Wanderer.EditorTools
         }
 
         static Mesh hexPlate;
+        static Material sDark0() => sBelly;
         static Material sAccent;
 
         /// <summary>A point on hull face k (0..5, face k faces angle 30 + 60k) at height y, 'side' metres across it, 'out' off it.</summary>
@@ -310,39 +311,53 @@ namespace Wanderer.EditorTools
                 }
             }
 
-            // ---- four multi-jointed landing legs with fairings on the hull
+            // ---- four multi-jointed landing legs on hip pivots (they fold up against the hull in flight)
+            var legPivots = new List<Transform>(); var legFolded = new List<Quaternion>();
             for (int i = 0; i < 4; i++)
             {
                 float phi = (45f + 90f * i) * Mathf.Deg2Rad;
                 Vector3 d = new Vector3(Mathf.Cos(phi), 0f, Mathf.Sin(phi));
-                Vector3 hip = d * 3.05f + Vector3.up * 7.2f, knee = d * 6.3f + Vector3.up * 6.0f, foot = d * 8.6f + Vector3.up * 0.55f;
+                Vector3 hip = d * 3.05f + Vector3.up * 7.2f;
                 var fair = Part(body, "Leg fairing", Cube, sBelly, d * 3.12f + Vector3.up * 5.4f, Vector3.zero, new Vector3(1.3f, 5.0f, 0.14f));
                 fair.transform.localRotation = Quaternion.LookRotation(d);
-                Strut(body, "Upper strut", Cube, sTrim, hip, knee, 0.5f);
-                Strut(body, "Lower strut", shuttleCyl, sHull, knee, foot, 0.42f);
-                Strut(body, "Lower sleeve", shuttleCyl, sTrim, knee, Vector3.Lerp(knee, foot, 0.45f), 0.5f);
-                Vector3 jack0 = d * 3.15f + Vector3.up * 3.0f, jack1 = Vector3.Lerp(knee, foot, 0.4f);
-                Strut(body, "Hydraulic ram", shuttleCyl, sNozzle, jack0, Vector3.Lerp(jack0, jack1, 0.55f), 0.3f);
-                Strut(body, "Hydraulic rod", shuttleCyl, sHull, Vector3.Lerp(jack0, jack1, 0.5f), jack1, 0.16f);
-                Part(body, "Hip joint", Ball, sTrim, hip, Vector3.zero, Vector3.one * 0.7f);
-                Part(body, "Knee joint", Ball, sTrim, knee, Vector3.zero, Vector3.one * 0.62f);
-                Part(body, "Ankle", Ball, sTrim, foot, Vector3.zero, Vector3.one * 0.5f);
-                Part(body, "Foot pad", shuttleCyl, sTrim, new Vector3(foot.x, 0.14f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(1.8f, 0.14f, 1.8f));
-                Part(body, "Pad rim", shuttleCyl, sBelly, new Vector3(foot.x, 0.04f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(2.0f, 0.04f, 2.0f));
-                Part(body, "Knee light", Ball, i % 2 == 0 ? sNavR : sNavG, knee + Vector3.up * 0.4f, Vector3.zero, Vector3.one * 0.16f);
+                var leg = new GameObject("Landing leg " + i).transform;
+                leg.SetParent(body, false); leg.localPosition = hip;
+                Vector3 knee = d * 3.25f - Vector3.up * 1.2f, foot = d * 5.55f - Vector3.up * 6.65f;      // relative to the hip
+                Strut(leg, "Upper strut", Cube, sTrim, Vector3.zero, knee, 0.5f);
+                Strut(leg, "Lower strut", shuttleCyl, sHull, knee, foot, 0.42f);
+                Strut(leg, "Lower sleeve", shuttleCyl, sTrim, knee, Vector3.Lerp(knee, foot, 0.45f), 0.5f);
+                Vector3 jack0 = d * 0.1f - Vector3.up * 4.2f, jack1 = Vector3.Lerp(knee, foot, 0.4f);
+                Strut(leg, "Hydraulic ram", shuttleCyl, sNozzle, jack0, Vector3.Lerp(jack0, jack1, 0.55f), 0.3f);
+                Strut(leg, "Hydraulic rod", shuttleCyl, sHull, Vector3.Lerp(jack0, jack1, 0.5f), jack1, 0.16f);
+                Part(leg, "Hip joint", Ball, sTrim, Vector3.zero, Vector3.zero, Vector3.one * 0.7f);
+                Part(leg, "Knee joint", Ball, sTrim, knee, Vector3.zero, Vector3.one * 0.62f);
+                Part(leg, "Ankle", Ball, sTrim, foot, Vector3.zero, Vector3.one * 0.5f);
+                Part(leg, "Foot pad", shuttleCyl, sTrim, new Vector3(foot.x, 0.14f - 7.2f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(1.8f, 0.14f, 1.8f));
+                Part(leg, "Pad rim", shuttleCyl, sBelly, new Vector3(foot.x, 0.04f - 7.2f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(2.0f, 0.04f, 2.0f));
+                Part(leg, "Knee light", Ball, i % 2 == 0 ? sNavR : sNavG, knee + Vector3.up * 0.4f, Vector3.zero, Vector3.one * 0.16f);
+                // stowed: swung up about the hip until the leg lies along the hull, foot up
+                Vector3 axis = new Vector3(-d.z, 0f, d.x);
+                Quaternion qa = Quaternion.AngleAxis(138f, axis), qb = Quaternion.AngleAxis(-138f, axis);
+                legPivots.Add(leg); legFolded.Add((qa * foot).y > (qb * foot).y ? qa : qb);
             }
 
-            // ---- thruster bays round the base and RCS quads under the nose
+            // ---- thruster bays round the base: hinged doors that swing open while the engines run
+            var doorPivots = new List<Transform>(); var doorOpen = new List<Quaternion>();
             foreach (int k in new[] { 0, 2, 3, 5 })
             {
                 Quaternion q;
-                var bay = Part(body, "Thruster bay", Cube, sBelly, OnFace(k, 2.75f, 0f, 0.03f, out q), Vector3.zero, new Vector3(1.4f, 0.55f, 0.06f)); bay.transform.localRotation = q;
-                var seam = Part(body, "Bay seam", Cube, sTrim, OnFace(k, 2.75f, 0f, 0.07f, out q), Vector3.zero, new Vector3(0.05f, 0.55f, 0.04f)); seam.transform.localRotation = q;
+                var bay = Part(body, "Thruster bay", Cube, sDark0(), OnFace(k, 2.75f, 0f, 0.02f, out q), Vector3.zero, new Vector3(1.4f, 0.55f, 0.04f)); bay.transform.localRotation = q;
                 foreach (float sd in new[] { -0.4f, 0.4f })
                 {
-                    var noz = Part(body, "Bay nozzle", shuttleNozzle, sNozzle, OnFace(k, 2.75f, sd, 0.05f, out q), Vector3.zero, Vector3.one * 0.25f);
+                    var noz = Part(body, "Bay nozzle", shuttleNozzle, sNozzle, OnFace(k, 2.75f, sd, 0.03f, out q), Vector3.zero, Vector3.one * 0.25f);
                     noz.transform.localRotation = q * Quaternion.Euler(-90f, 0f, 0f);
                 }
+                var mount = new GameObject("Bay door mount").transform; mount.SetParent(body, false);
+                mount.localPosition = OnFace(k, 3.03f, 0f, 0.09f, out q); mount.localRotation = q;
+                var hinge = new GameObject("Bay door").transform; hinge.SetParent(mount, false);
+                Part(hinge, "Door panel", Cube, sHull, new Vector3(0f, -0.28f, 0f), Vector3.zero, new Vector3(1.45f, 0.56f, 0.05f));
+                Part(hinge, "Door seam", Cube, sTrim, new Vector3(0f, -0.28f, 0.03f), Vector3.zero, new Vector3(0.05f, 0.56f, 0.02f));
+                doorPivots.Add(hinge); doorOpen.Add(Quaternion.Euler(-75f, 0f, 0f));
             }
             for (int i = 0; i < 4; i++)
             {
@@ -365,6 +380,12 @@ namespace Wanderer.EditorTools
             Part(body, "Antenna", shuttleCyl, sTrim, new Vector3(0f, 26.2f, 0f), Vector3.zero, new Vector3(0.07f, 0.65f, 0.07f));
             Part(body, "Antenna tip", Ball, sNavR, new Vector3(0f, 26.9f, 0f), Vector3.zero, Vector3.one * 0.14f);
             foreach (var r in body.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.On;
+
+            var rig = tr.gameObject.AddComponent<LegRig>();
+            rig.legs = legPivots.ToArray(); rig.folded = legFolded.ToArray();
+            rig.bayDoors = doorPivots.ToArray(); rig.bayOpen = doorOpen.ToArray();
+            var lad = tr.gameObject.AddComponent<Ladder>();
+            lad.bottom = new Vector3(0f, 0.9f, 3.2f); lad.top = new Vector3(0f, 13.4f, 3.12f); lad.outward = Vector3.forward;
 
             var lampGo = new GameObject("Beacon");
             lampGo.transform.SetParent(tr, false);

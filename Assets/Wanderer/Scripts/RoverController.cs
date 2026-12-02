@@ -118,7 +118,7 @@ namespace Wanderer
                 if (Vector3.Distance(pilot.transform.position, transform.position) < 5f)
                 {
                     PlayerNear = true;
-                    Hud.Prompt("E   Fly the Vanguard");
+                    Hud.Prompt("E   Fly the sub ship");
                     if (kb.eKey.wasPressedThisFrame) Enter();
                 }
                 return;
@@ -134,7 +134,7 @@ namespace Wanderer
             Vector3 toShip = ship != null ? ship.transform.position - pos : Vector3.one * 999f; toShip.y = 0f;
             bool canDock = ship != null && toShip.magnitude < 45f && Mathf.Abs(speed) < 8f && InteriorController.I != null && !ship.Flying;
             bool canExit = landed && Mathf.Abs(speed) < 3f && !Water(pos);
-            if (canDock) Hud.Prompt("E   Dock the Vanguard in Explorer-01");
+            if (canDock) Hud.Prompt("E   Dock the sub ship in the ship");
             else if (canExit) Hud.Prompt("E   Climb out");
             if (kb.eKey.wasPressedThisFrame && (canDock || canExit))
             {
@@ -193,7 +193,11 @@ namespace Wanderer
             vy = Mathf.MoveTowards(vy, vyWant, 22f * dt);
 
             Vector3 fwd = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
-            if (Mathf.Abs(speed) > 0.5f && Blocked(fwd * Mathf.Sign(speed), Mathf.Abs(speed) * dt + 0.5f)) speed = -speed * 0.2f;
+            if (Mathf.Abs(speed) > 0.5f && Blocked(fwd * Mathf.Sign(speed), Mathf.Abs(speed) * dt + 0.5f))
+            {
+                if (Mathf.Abs(speed) > 12f) Crash(Mathf.Abs(speed));
+                speed = -speed * 0.2f;
+            }
             Vector3 next = pos + fwd * speed * dt + Vector3.up * vy * dt;
             if (terrain != null)
             {
@@ -206,6 +210,7 @@ namespace Wanderer
             if (next.y <= g)
             {
                 next.y = g;
+                if (vy < -10f || Mathf.Abs(speed) > 45f && vy < -3f) Crash(Mathf.Max(-vy, Mathf.Abs(speed) * 0.4f));   // slammed into the ground
                 if (vy < 0f) vy = 0f;
                 if (Mathf.Abs(speed) < 6f && up <= 0f && !Water(next)) { landed = true; speed = 0f; }
                 else speed *= 1f - 2.5f * dt;                     // skimming the ground
@@ -218,6 +223,19 @@ namespace Wanderer
             transform.rotation = Quaternion.Euler(0f, heading, 0f) * Quaternion.Euler(pitchVis, 0f, bankVis);
 
             SetThrust(Mathf.Clamp01(0.3f + Mathf.Abs(speed) / boost * 0.7f + up * 0.25f));
+        }
+
+        float crashT;
+
+        /// <summary>Hitting something hard hurts: about 12 m/s is a bump, 50 m/s and you're done.</summary>
+        void Crash(float impact)
+        {
+            if (Time.time < crashT) return;
+            crashT = Time.time + 0.6f;
+            if (impact <= 10f) return;
+            Survival.Damage((impact - 10f) * 2.5f, "The sub ship crashed.");
+            EntryFX.ExtraShake = Mathf.Min(1.5f, 0.4f + impact * 0.02f);
+            Hud.Flash("IMPACT", 1f);
         }
 
         bool Blocked(Vector3 dir, float dist)

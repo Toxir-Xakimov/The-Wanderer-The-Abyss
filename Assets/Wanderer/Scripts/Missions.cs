@@ -22,7 +22,7 @@ namespace Wanderer
             switch (world)
             {
                 case "KeplerAsh": return new List<M> {
-                    new M("repair", "", 1, "Salvage 8 scrap and repair Explorer-01", 4),
+                    new M("repair", "", 1, "Salvage 8 scrap and repair the ship", 4),
                     new M("visit", "arch", 1, "Walk to the natural stone arch", 4),
                     new M("visit", "meteor", 1, "Find the meteorite still glowing in its crater", 5),
                     new M("notes", "", 3, "Find and read 3 scratched stones", 5),

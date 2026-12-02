@@ -66,6 +66,7 @@ namespace Wanderer.EditorTools
             shipModel.localPosition = new Vector3(0f, -ExplorerHeight * 0.5f, 0f);    // turn about its middle
             Transform flame; Light fl;
             ShipModel(shipModel, out flame, out fl);
+            shipModel.GetComponent<LegRig>().startFolded = true;                    // legs stowed away from the ground
             if (flame != null) flame.gameObject.SetActive(false);
             var drift = ship.AddComponent<Spin>(); drift.degreesPerSecond = new Vector3(0f, 2.5f, 0f); drift.bob = 0.6f;
 

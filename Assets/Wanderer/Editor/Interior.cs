@@ -315,7 +315,7 @@ namespace Wanderer.EditorTools
 
         static Material mRib, mRubber, mStripGlow, mReactor, mGlass;
 
-        static InteriorController BuildInterior(ShipController ship, AstronautController pilot)
+        static InteriorController BuildInteriorOld(ShipController ship, AstronautController pilot)
         {
             if (!AssetDatabase.IsValidFolder(Gen + "/Cabin")) AssetDatabase.CreateFolder(Gen, "Cabin");
             boxCount = 0;
@@ -530,7 +530,7 @@ namespace Wanderer.EditorTools
             Box(c, "Pad line L", new Vector3(-1.1f, 0.012f, -7.35f), new Vector3(0.04f, 0.01f, 4.0f), mStripGlow, false);
             Box(c, "Pad line R", new Vector3(1.1f, 0.012f, -7.35f), new Vector3(0.04f, 0.01f, 4.0f), mStripGlow, false);
             Prop(c, "Launch screen", Cube, ScreenMat("LaunchScreen", 61, new Color(0.35f, 0.85f, 1f)), new Vector3(-CabW + 0.04f, 1.55f, -6.6f), new Vector3(0f, 90f, 0f), new Vector3(0.9f, 0.5f, 0.02f));
-            Use(c, "rover", "Launch the Vanguard", new Vector3(0f, 1.2f, -5.25f), 1.9f);
+            Use(c, "rover", "Launch the sub ship", new Vector3(0f, 1.2f, -5.25f), 1.9f);
             var garageSpawn = new GameObject("Garage spawn").transform;
             garageSpawn.SetParent(c, false); garageSpawn.localPosition = new Vector3(0f, 0.1f, -3.8f); garageSpawn.localRotation = Quaternion.identity;
             Lamp(c, new Vector3(0f, CabH - 0.12f, -7.0f), new Color(1f, 0.96f, 0.88f), 7f, 1.8f, true);

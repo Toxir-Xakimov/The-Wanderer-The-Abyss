@@ -45,6 +45,10 @@ namespace Wanderer
 
         bool flying;
         public bool Flying => flying;
+        public float hullHeight = 25.6f;          // feet to nose: the whole hull can hit things, not only the feet
+        float impactT;
+        LegRig rig;
+        Collider[] ownCols;
         bool cockpitView;                    // V: cockpit or chase camera
         float spool;                         // holding SPACE on the pad: the engines spool up before lift-off
         bool landed = true;
@@ -135,13 +139,22 @@ namespace Wanderer
                 transform.SetPositionAndRotation(Vector3.Lerp(wreckPos, uprightPos, k), Quaternion.Slerp(wreckRot, uprightRot, k));
                 if (repairT >= 1f) { repairT = -1f; wrecked = false; if (smoke != null) smoke.Stop(); }
             }
+            // landing legs stow once it's high enough and come down for landing; the thruster bays open in flight
+            if (rig == null) rig = GetComponentInChildren<LegRig>();
+            if (rig != null)
+            {
+                bool air = flying && !landed;
+                float alt = transform.position.y - Ground(transform.position);
+                float fold = !air ? 0f : alt > 55f ? 1f : alt < 40f ? 0f : (rig.fold > 0.5f ? 1f : 0f);
+                rig.Want(fold, air ? 1f : 0f);
+            }
             var kb = Keyboard.current;
             if (kb == null || leaving || GameMenu.Blocked) return;
 
             if (!flying)
             {
                 EntryFX.Plasma = 0f;
-                if (pilot != null && pilot.isActiveAndEnabled && !InteriorController.Inside && !RoverController.PlayerNear && !Hud.Fading &&
+                if (pilot != null && pilot.isActiveAndEnabled && !InteriorController.Inside && !RoverController.PlayerNear && !Hud.Fading && pilot.ClimbingOn == null &&
                     Vector3.Distance(Flat(pilot.transform.position), Flat(transform.position)) < boardDistance)
                 {
                     if (repairT >= 0f) return;
@@ -333,6 +346,43 @@ namespace Wanderer
                 if (vel.y < 0f) vel.y = 0f;
                 if (hv.magnitude < 6f && tilt < 15f) { landed = true; vel = Vector3.zero; GameMenu.Autosave(); }
                 else vel = new Vector3(vel.x * 0.5f, 0f, vel.z * 0.5f);   // scraping the ground
+            }
+            // the rest of the hull: the nose and middle can hit hills, rocks and landmarks too
+            impactT -= dt;
+            if (impactT <= 0f)
+            {
+                if (ownCols == null) ownCols = GetComponentsInChildren<Collider>(true);
+                float dig = 0f;
+                for (int i = 1; i <= 4; i++)
+                {
+                    Vector3 q = pos + transform.up * (hullHeight * i / 4f);
+                    float gq = Ground(q);
+                    if (q.y < gq + 1f) dig = Mathf.Max(dig, gq + 1f - q.y);
+                }
+                Vector3 hitN = Vector3.up;
+                bool hitThing = false;
+                float spdNow = vel.magnitude;
+                if (spdNow > 3f)
+                    foreach (var h in Physics.SphereCastAll(transform.position + transform.up * (hullHeight * 0.45f), 3.2f, vel / spdNow, spdNow * dt + 1.5f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        bool mine = h.collider is TerrainCollider;
+                        foreach (var c in ownCols) if (h.collider == c) { mine = true; break; }
+                        if (mine || h.collider.GetComponentInParent<Creature>() != null) continue;
+                        hitThing = true; hitN = h.normal; break;
+                    }
+                if (dig > 0f || hitThing)
+                {
+                    float into = hitThing ? Mathf.Max(0f, -Vector3.Dot(vel, hitN)) : spdNow;
+                    if (into > 12f)
+                    {
+                        Survival.Damage((into - 12f) * 2.4f, "The ship crashed.");
+                        EntryFX.ExtraShake = Mathf.Min(1.6f, 0.4f + into * 0.02f);
+                        Hud.Flash("HULL IMPACT", 1.2f);
+                    }
+                    vel = hitThing ? Vector3.Reflect(vel, hitN) * 0.25f : new Vector3(vel.x * 0.3f, Mathf.Max(vel.y, 2f), vel.z * 0.3f);
+                    pos += Vector3.up * dig;
+                    impactT = 0.6f;
+                }
             }
             transform.position = pos;
 

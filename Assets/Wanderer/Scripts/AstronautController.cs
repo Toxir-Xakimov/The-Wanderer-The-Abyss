@@ -70,6 +70,31 @@ namespace Wanderer
         }
 
         public bool Grounded => cc != null && cc.isGrounded;
+
+        // ---- ladders
+        public Ladder ClimbingOn { get; private set; }
+        public void StartClimbing(Ladder l) { ClimbingOn = l; velocity = Vector3.zero; }
+        public void StopClimbing(bool jump)
+        {
+            var l = ClimbingOn; ClimbingOn = null;
+            if (jump && l != null) velocity = l.Out * 3.5f + Vector3.up * 3f;
+        }
+
+        /// <summary>On a ladder: W / S climb, SPACE jumps off, stepping off at the bottom lets go.</summary>
+        void Climb(Keyboard kb)
+        {
+            var l = ClimbingOn;
+            float dir = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
+            Vector3 c = l.Closest(transform.position + Vector3.up * 0.9f, out float t);
+            Vector3 hang = c + l.Out * 0.55f - Vector3.up * 0.9f;                  // feet on the rungs, body off the hull
+            Vector3 along = (l.Top - l.Bottom).normalized;
+            Vector3 want = hang + along * dir * 2.4f * Time.deltaTime;
+            if (t >= 1f && dir > 0f) want = hang;                                  // the top: wait for the hatch
+            cc.Move(want - transform.position);
+            velocity = Vector3.zero;
+            if (kb.spaceKey.wasPressedThisFrame || (t <= 0.01f && dir < 0f)) StopClimbing(kb.spaceKey.wasPressedThisFrame);
+            if (dir != 0f) { stepDist += 2.4f * Time.deltaTime; if (stepDist > 0.6f) { stepDist = 0f; Step(0.5f); } }
+        }
         public static bool Jetting;
 
         void Start() { yaw = transform.eulerAngles.y; }      // a loaded save may have turned us
@@ -116,6 +141,12 @@ namespace Wanderer
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             if (cameraPivot) cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
 
+            if (ClimbingOn != null)
+            {
+                if (!ClimbingOn.isActiveAndEnabled) ClimbingOn = null;
+                else { Climb(kb); wasGrounded = false; return; }
+            }
+
             // move
             Vector2 input = Vector2.zero;
             if (kb.wKey.isPressed) input.y += 1;
@@ -148,6 +179,14 @@ namespace Wanderer
             if (cc.isGrounded)
             {
                 if (!wasGrounded && velocity.y < -4f) Step(0.8f);                 // landing after a jump
+                // falls hurt: about 4 m is safe, 10 m hurts a lot, 18 m or more is usually fatal
+                if (!wasGrounded && !indoors && velocity.y < -11f)
+                {
+                    float impact = -velocity.y - 11f;
+                    Survival.Damage(impact * impact * 0.9f, "Fell from too high.");
+                    EntryFX.ExtraShake = Mathf.Min(1.2f, impact * 0.12f);
+                    Step(1f);
+                }
                 if (velocity.y < 0f) velocity.y = -2f;
                 if (kb.spaceKey.wasPressedThisFrame) velocity.y = Mathf.Sqrt(2f * gravity * jumpHeight);
             }

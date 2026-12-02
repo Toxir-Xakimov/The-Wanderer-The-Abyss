@@ -71,11 +71,11 @@ namespace Wanderer.EditorTools
             if (cabin != null)
             {
                 Vector3 c = cabin.transform.position;
-                shots.Add(("cockpit", c + new Vector3(0f, 1.6f, 5.6f), new Vector3(12f, 0f, 0f)));
-                shots.Add(("crew", c + new Vector3(0.3f, 1.65f, 4.95f), new Vector3(10f, 180f, 0f)));
+                shots.Add(("cockpit", c + new Vector3(0f, 8.9f, -2.6f), new Vector3(10f, 0f, 0f)));
+                shots.Add(("crew", c + new Vector3(0.4f, 5.3f, 2.6f), new Vector3(12f, 180f, 0f)));
                 shots.Add(("crew2", c + new Vector3(-0.4f, 1.6f, 0.2f), new Vector3(8f, 35f, 0f)));
                 shots.Add(("engine", c + new Vector3(0.3f, 1.6f, -0.6f), new Vector3(10f, 200f, 0f)));
-                shots.Add(("cargo", c + new Vector3(0.9f, 1.9f, -4.6f), new Vector3(22f, 195f, 0f)));
+                shots.Add(("cargo", c + new Vector3(2.6f, 2.0f, -2.8f), new Vector3(16f, -25f, 0f)));
             }
             if (ship != null)
             {

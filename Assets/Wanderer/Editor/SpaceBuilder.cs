@@ -35,7 +35,23 @@ namespace Wanderer.EditorTools
             RenderSettings.sun = sun;
 
             // the star at the centre of the system (main.py SUN_R)
-            var sunMat = Lit("SunDisc", Color.black, 0f, null, null, new Color(9f, 7.6f, 5.6f));
+            // a visible surface, not just a light: granulation and sunspots in the emission, limb darkening, a crisp edge
+            var gran = new Texture2D(1024, 512, TextureFormat.RGBA32, true) { name = "SunSurface", wrapMode = TextureWrapMode.Repeat };
+            var gpx = new Color[1024 * 512];
+            for (int y = 0; y < 512; y++)
+                for (int x = 0; x < 1024; x++)
+                {
+                    float u = x / 1024f, v = y / 512f;
+                    float cells = Mathf.PerlinNoise(u * 180f, v * 90f) * 0.55f + Mathf.PerlinNoise(u * 60f + 7f, v * 30f) * 0.3f + Mathf.PerlinNoise(u * 14f, v * 7f + 3f) * 0.25f;
+                    float spot = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.74f, 0.82f, Mathf.PerlinNoise(u * 9f + 40f, v * 5f + 11f)));
+                    float k = Mathf.Lerp(0.62f, 1.05f, cells) * (1f - 0.75f * spot);
+                    gpx[y * 1024 + x] = new Color(k, k * 0.93f, k * 0.82f, 1f);
+                }
+            gran.SetPixels(gpx); gran.Apply(true);
+            gran = Save(gran, Gen + "/SunSurface.asset");
+            var sunMat = Lit("SunDisc", Color.black, 0f, null, null, new Color(2.6f, 2.15f, 1.6f));
+            sunMat.SetTexture("_EmissionMap", gran);
+            sunMat.EnableKeyword("_EMISSION");
             var sunDisc = Part(null, "Sun", Resources.GetBuiltinResource<Mesh>("Sphere.fbx"), sunMat, Vector3.zero, Vector3.zero, Vector3.one * 20800f * 2f);
             sunDisc.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             Object.DestroyImmediate(sunDisc.GetComponent<Collider>());
@@ -43,9 +59,9 @@ namespace Wanderer.EditorTools
             if (glowShader != null)
             {
                 var gm = new Material(glowShader);
-                gm.SetColor("_Color", new Color(1f, 0.7f, 0.35f)); gm.SetFloat("_Intensity", 3f); gm.SetFloat("_Power", 1.6f);
+                gm.SetColor("_Color", new Color(1f, 0.72f, 0.4f)); gm.SetFloat("_Intensity", 0.9f); gm.SetFloat("_Power", 5f);     // a thin bright rim, not a blinding halo
                 Save(gm, Gen + "/SunCorona.mat");
-                Part(null, "Corona", globeMesh(), gm, Vector3.zero, Vector3.zero, Vector3.one * 20800f * 1.35f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                Part(null, "Corona", globeMesh(), gm, Vector3.zero, Vector3.zero, Vector3.one * 20800f * 1.07f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
 
             // the planets on their orbits (positions of main.py orbit_pos at t = 0; 12x space, 18x planet radius)
@@ -71,6 +87,7 @@ namespace Wanderer.EditorTools
             model.localPosition = new Vector3(0f, 0f, -ExplorerHeight * 0.5f);
             Transform flame; Light fl;
             ShipModel(model, out flame, out fl);
+            model.GetComponent<LegRig>().startFolded = true;                    // legs stowed away from the ground
             var engine = ship.AddComponent<AudioSource>();
             engine.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Audio/engine.wav");
             engine.loop = true; engine.playOnAwake = false; engine.volume = 0f; engine.spatialBlend = 0f;
