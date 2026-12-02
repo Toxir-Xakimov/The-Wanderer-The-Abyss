@@ -4,9 +4,10 @@ using UnityEngine.InputSystem;
 namespace Wanderer
 {
     /// <summary>
-    /// The rover (from the ship's garage). W/S drive and reverse, A/D steer, SHIFT boost, mouse looks around,
-    /// V = driver-seat view, E = get out / back in. Drive it back to the ship and press E to park it in the garage.
-    /// It follows the ground on its six wheels, stops at rocks, trees and deep water.
+    /// The Vanguard, Explorer-01's little shuttle (launched from the hangar). It flies anywhere over the planet but
+    /// can't leave it. SPACE climbs, CTRL / C sinks, W/S speed up and slow down (or back up), A/D turn, SHIFT boost,
+    /// mouse looks around, V = cockpit view. Land and press E to climb out, or fly back to Explorer-01 and press E
+    /// to dock it in the hangar.
     /// </summary>
     public class RoverController : MonoBehaviour
     {
@@ -15,16 +16,15 @@ namespace Wanderer
         public AstronautController pilot;
         public ShipController ship;
         public Camera cam;
-        public Transform[] wheels;
-        public Transform body;                    // the part that pitches and rolls
         public AudioSource motor;
         public Light[] headlights;
+        public Transform exhaust;                 // scaled with thrust (ThrusterFX reads it)
+        public Light exhaustLight;
 
-        public float maxSpeed = 14f, boostSpeed = 22f, reverseSpeed = 5f, accel = 6f, steer = 55f;
+        public float cruise = 42f, boost = 80f, reverse = 8f, climb = 14f, sink = 12f, turnRate = 70f, maxAgl = 900f;
 
-        bool driving, driverView;
-        float speed, heading, camYaw, camPitch = 14f, lookYaw, lookPitch;
-        Vector3 smoothUp = Vector3.up;
+        bool driving, cockpitView, landed = true;
+        float speed, vy, heading, pitchVis, bankVis, camYaw, camPitch = 12f, camDist = 14f, lookYaw, lookPitch, thrust;
         Terrain terrain;
         Collider[] own;
 
@@ -33,36 +33,43 @@ namespace Wanderer
             terrain = Terrain.activeTerrain;
             own = GetComponentsInChildren<Collider>(true);
             if (cam) cam.gameObject.SetActive(false);
-            gameObject.SetActive(false);          // starts parked in the garage
+            gameObject.SetActive(false);          // starts docked in the hangar
         }
 
         float Ground(Vector3 p) => terrain == null ? 0f : terrain.SampleHeight(p) + terrain.transform.position.y;
 
+        float Floor(Vector3 p)
+        {
+            float g = Ground(p);
+            var w = WorldInfo.I;
+            return w != null && w.HasSea ? Mathf.Max(g, w.seaLevel + 0.4f) : g;
+        }
+
         bool Water(Vector3 p)
         {
             var w = WorldInfo.I;
-            return w != null && w.HasSea && Ground(p) < w.seaLevel - 0.8f;
+            return w != null && w.HasSea && Ground(p) < w.seaLevel - 0.3f;
         }
 
-        /// <summary>Drive out of the garage: the rover rolls down beside the ship and you are at the wheel.</summary>
+        /// <summary>Out of the hangar: the Vanguard is set down beside Explorer-01 and you are at the controls.</summary>
         public void Deploy()
         {
             Vector3 s = ship.transform.position;
-            Vector3 best = s + new Vector3(10f, 0f, 0f);
-            for (int i = 0; i < 12; i++)                                   // find flat, dry ground around the ship
+            Vector3 best = s + new Vector3(20f, 0f, 0f);
+            for (int i = 0; i < 16; i++)                                   // flat, dry ground clear of the landing legs
             {
-                float a = i * 30f * Mathf.Deg2Rad;
-                Vector3 p = s + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 10f;
+                float a = (i * 22.5f + 20f) * Mathf.Deg2Rad;
+                Vector3 p = s + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 20f;
                 if (Water(p)) continue;
-                float slope = Mathf.Abs(Ground(p + Vector3.right * 2f) - Ground(p - Vector3.right * 2f)) + Mathf.Abs(Ground(p + Vector3.forward * 2f) - Ground(p - Vector3.forward * 2f));
-                if (slope < 1.6f) { best = p; break; }
+                float slope = Mathf.Abs(Ground(p + Vector3.right * 3f) - Ground(p - Vector3.right * 3f)) + Mathf.Abs(Ground(p + Vector3.forward * 3f) - Ground(p - Vector3.forward * 3f));
+                if (slope < 2f) { best = p; break; }
             }
             best.y = Ground(best);
             transform.position = best;
             Vector3 away = best - s; away.y = 0f;
             heading = Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg;
             transform.rotation = Quaternion.Euler(0f, heading, 0f);
-            speed = 0f;
+            speed = 0f; vy = 0f; landed = true;
             gameObject.SetActive(true);
             Enter();
         }
@@ -71,7 +78,7 @@ namespace Wanderer
         {
             driving = true;
             pilot.gameObject.SetActive(false);
-            camYaw = heading; camPitch = 14f; lookYaw = 0f; lookPitch = 0f;
+            camYaw = heading; camPitch = 12f; lookYaw = 0f; lookPitch = 0f;
             if (cam) cam.gameObject.SetActive(true);
             Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
         }
@@ -79,9 +86,9 @@ namespace Wanderer
         void Exit()
         {
             driving = false;
+            SetThrust(0f, true);
             if (cam) cam.gameObject.SetActive(false);
-            Vector3 side = transform.right * -2.6f;
-            Vector3 p = transform.position + side;
+            Vector3 p = transform.position - transform.right * 2.4f + transform.forward * 0.5f;
             p.y = Ground(p) + 0.2f;
             var cc = pilot.GetComponent<CharacterController>();
             pilot.gameObject.SetActive(true);
@@ -92,6 +99,7 @@ namespace Wanderer
         void Park()
         {
             driving = false;
+            SetThrust(0f, true);
             if (cam) cam.gameObject.SetActive(false);
             gameObject.SetActive(false);
             if (InteriorController.I != null) InteriorController.I.EnterGarage();
@@ -105,104 +113,130 @@ namespace Wanderer
             if (!driving)
             {
                 PlayerNear = false;
+                SetThrust(0f);
                 if (pilot == null || !pilot.isActiveAndEnabled || InteriorController.Inside) return;
-                float d = Vector3.Distance(pilot.transform.position, transform.position);
-                if (d < 4.2f)
+                if (Vector3.Distance(pilot.transform.position, transform.position) < 5f)
                 {
                     PlayerNear = true;
-                    Hud.Prompt("E   Drive the rover");
+                    Hud.Prompt("E   Fly the Vanguard");
                     if (kb.eKey.wasPressedThisFrame) Enter();
                 }
-                motorSound(0f);
                 return;
             }
             PlayerNear = false;
             if (Hud.Fading) return;
 
-            // getting out / parking
-            float toShip = ship != null ? Vector3.Distance(new Vector3(transform.position.x, 0, transform.position.z), new Vector3(ship.transform.position.x, 0, ship.transform.position.z)) : 999f;
-            bool canPark = toShip < 16f && Mathf.Abs(speed) < 3f && InteriorController.I != null;
-            if (Mathf.Abs(speed) < 3f) Hud.Prompt(canPark ? "E   Park the rover in the garage" : "E   Get out");
-            if (kb.eKey.wasPressedThisFrame && Mathf.Abs(speed) < 3f)
+            float dt = Time.deltaTime;
+            Vector3 pos = transform.position;
+            float floor = Floor(pos), alt = pos.y - floor;
+
+            // docking at Explorer-01, or climbing out
+            Vector3 toShip = ship != null ? ship.transform.position - pos : Vector3.one * 999f; toShip.y = 0f;
+            bool canDock = ship != null && toShip.magnitude < 45f && Mathf.Abs(speed) < 8f && InteriorController.I != null && !ship.Flying;
+            bool canExit = landed && Mathf.Abs(speed) < 3f && !Water(pos);
+            if (canDock) Hud.Prompt("E   Dock the Vanguard in Explorer-01");
+            else if (canExit) Hud.Prompt("E   Climb out");
+            if (kb.eKey.wasPressedThisFrame && (canDock || canExit))
             {
-                if (canPark) Park(); else Exit();
+                if (canDock) Park(); else Exit();
                 return;
             }
-            if (kb.vKey.wasPressedThisFrame) driverView = !driverView;
+            if (kb.vKey.wasPressedThisFrame) cockpitView = !cockpitView;
 
-            float dt = Time.deltaTime;
             bool locked = Cursor.lockState == CursorLockMode.Locked;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !locked) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
             if (mouse != null && locked)
             {
                 Vector2 m = mouse.delta.ReadValue() * 0.12f * Settings.Sens;
-                if (driverView) { lookYaw = Mathf.Clamp(lookYaw + m.x, -110f, 110f); lookPitch = Mathf.Clamp(lookPitch - m.y, -50f, 40f); }
-                else { camYaw += m.x; camPitch = Mathf.Clamp(camPitch - m.y, -5f, 70f); }
+                if (cockpitView) { lookYaw = Mathf.Clamp(lookYaw + m.x, -120f, 120f); lookPitch = Mathf.Clamp(lookPitch - m.y, -60f, 50f); }
+                else { camYaw += m.x; camPitch = Mathf.Clamp(camPitch - m.y, -10f, 75f); }
+                float sc = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(sc) > 0.01f) camDist = Mathf.Clamp(camDist * (sc > 0 ? 0.9f : 1.1f), 8f, 40f);
             }
 
-            // throttle and steering
+            float up = kb.spaceKey.isPressed ? 1f : 0f;
+            float down = (kb.leftCtrlKey.isPressed || kb.cKey.isPressed) ? 1f : 0f;
             float throttle = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
             float turn = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
-            float top = kb.leftShiftKey.isPressed ? boostSpeed : maxSpeed;
-            float target = throttle > 0 ? top * throttle : throttle < 0 ? -reverseSpeed : 0f;
-            float rate = throttle == 0 ? 4f : Mathf.Sign(target - speed) != Mathf.Sign(speed) && Mathf.Abs(speed) > 0.5f ? 12f : accel;
-            speed = Mathf.MoveTowards(speed, target, rate * dt);
-            float grip = Mathf.Clamp01(Mathf.Abs(speed) / 3f);
-            heading += turn * steer * dt * grip * Mathf.Sign(speed == 0 ? 1 : speed) * Mathf.Lerp(1f, 0.55f, Mathf.Abs(speed) / boostSpeed);
+            bool boosting = kb.leftShiftKey.isPressed && throttle > 0f;
 
-            // move, unless a rock, a tree, the ship or deep water is in the way
-            Vector3 fwd = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
-            Vector3 step = fwd * speed * dt;
-            Vector3 next = transform.position + step;
-            if (Blocked(fwd * Mathf.Sign(speed), Mathf.Abs(speed) * dt + 0.4f) || Water(next + fwd * Mathf.Sign(speed) * 2.2f))
+            // on the ground it only wakes up to climb (it can still turn on the spot)
+            if (landed)
             {
-                speed = -speed * 0.15f;                       // bump
-                next = transform.position;
+                speed = 0f;
+                if (up > 0f) { landed = false; vy = 3f; }
+                else
+                {
+                    heading += turn * 40f * dt;
+                    transform.SetPositionAndRotation(new Vector3(pos.x, floor, pos.z), Quaternion.Euler(0f, heading, 0f));
+                    SetThrust(Mathf.Abs(turn) * 0.2f);
+                    return;
+                }
             }
+
+            // speed, turning, climbing
+            float target = throttle > 0f ? (boosting ? boost : cruise) * throttle : throttle < 0f ? -reverse : 0f;
+            float rate = throttle == 0f ? 10f : boosting ? 22f : 14f;
+            speed = Mathf.MoveTowards(speed, target, rate * dt);
+            heading += turn * turnRate * dt * Mathf.Lerp(1f, 0.6f, Mathf.Abs(speed) / boost);
+            float vyWant = up * climb - down * sink;
+            if (alt > maxAgl && vyWant > 0f) vyWant = 0f;
+            vy = Mathf.MoveTowards(vy, vyWant, 22f * dt);
+
+            Vector3 fwd = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+            if (Mathf.Abs(speed) > 0.5f && Blocked(fwd * Mathf.Sign(speed), Mathf.Abs(speed) * dt + 0.5f)) speed = -speed * 0.2f;
+            Vector3 next = pos + fwd * speed * dt + Vector3.up * vy * dt;
             if (terrain != null)
             {
                 float half = terrain.terrainData.size.x * 0.5f - 160f;
                 next.x = Mathf.Clamp(next.x, -half, half);
                 next.z = Mathf.Clamp(next.z, -half, half);
             }
-
-            // sit on the ground: height from the wheels, tilt from the slope
-            Quaternion yawQ = Quaternion.Euler(0f, heading, 0f);
-            Vector3 r = yawQ * Vector3.right * 1.15f, f = yawQ * Vector3.forward * 1.6f;
-            float hFL = Ground(next + f - r), hFR = Ground(next + f + r), hBL = Ground(next - f - r), hBR = Ground(next - f + r);
-            next.y = Mathf.Lerp(transform.position.y, (hFL + hFR + hBL + hBR) * 0.25f, 1f - Mathf.Exp(-dt * 12f));
-            Vector3 across = (r * 2f) + Vector3.up * ((hFR + hBR) - (hFL + hBL)) * 0.5f;
-            Vector3 along = (f * 2f) + Vector3.up * ((hFL + hFR) - (hBL + hBR)) * 0.5f;
-            Vector3 up = Vector3.Cross(along, across).normalized;
-            if (up.y < 0f) up = -up;
-            smoothUp = Vector3.Slerp(smoothUp, up, 1f - Mathf.Exp(-dt * 8f));
+            if (ship != null) next.y = Mathf.Min(next.y, ship.spaceAltitude - 300f);   // the Vanguard can't leave the planet
+            float g = Floor(next);
+            if (next.y <= g)
+            {
+                next.y = g;
+                if (vy < 0f) vy = 0f;
+                if (Mathf.Abs(speed) < 6f && up <= 0f && !Water(next)) { landed = true; speed = 0f; }
+                else speed *= 1f - 2.5f * dt;                     // skimming the ground
+            }
             transform.position = next;
-            transform.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(fwd, smoothUp), smoothUp);
 
-            if (wheels != null) foreach (var w in wheels) if (w) w.Rotate(speed * dt / 0.55f * Mathf.Rad2Deg, 0f, 0f, Space.Self);
-            motorSound(Mathf.Abs(speed) / boostSpeed);
+            // attitude: nose up when climbing, bank into turns
+            pitchVis = Mathf.Lerp(pitchVis, Mathf.Clamp(-vy * 1.4f, -18f, 18f), 1f - Mathf.Exp(-dt * 4f));
+            bankVis = Mathf.Lerp(bankVis, -turn * Mathf.Lerp(8f, 35f, Mathf.Abs(speed) / boost), 1f - Mathf.Exp(-dt * 3f));
+            transform.rotation = Quaternion.Euler(0f, heading, 0f) * Quaternion.Euler(pitchVis, 0f, bankVis);
+
+            SetThrust(Mathf.Clamp01(0.3f + Mathf.Abs(speed) / boost * 0.7f + up * 0.25f));
         }
 
         bool Blocked(Vector3 dir, float dist)
         {
-            Vector3 o = transform.position + Vector3.up * 1.3f;
-            foreach (var h in Physics.SphereCastAll(o, 1.05f, dir, dist + 1.6f, ~0, QueryTriggerInteraction.Ignore))
+            Vector3 o = transform.position + Vector3.up * 1.1f;
+            foreach (var h in Physics.SphereCastAll(o, 1.1f, dir, dist + 3.5f, ~0, QueryTriggerInteraction.Ignore))
             {
                 bool mine = false;
                 foreach (var c in own) if (h.collider == c) { mine = true; break; }
-                if (mine || h.normal.y > 0.62f) continue;                    // ground you can drive over
-                if (h.collider is TerrainCollider && h.point.y < transform.position.y + 1f) continue;
+                if (mine || h.collider is TerrainCollider) continue;
                 return true;
             }
             return false;
         }
 
-        void motorSound(float k)
+        void SetThrust(float k, bool now = false)
         {
+            thrust = now ? k : Mathf.MoveTowards(thrust, k, Time.deltaTime * 2.5f);
+            if (exhaust != null)
+            {
+                exhaust.gameObject.SetActive(thrust > 0.02f);
+                exhaust.localScale = new Vector3(1f, Mathf.Lerp(1.5f, 7f, thrust), 1f);
+            }
+            if (exhaustLight != null) exhaustLight.intensity = 3f * thrust;
             if (motor == null) return;
             if (!motor.isPlaying && driving) motor.Play();
-            motor.volume = Mathf.MoveTowards(motor.volume, driving ? 0.12f + 0.3f * k : 0f, Time.deltaTime);
-            motor.pitch = 0.45f + 0.5f * k;
+            motor.volume = Mathf.MoveTowards(motor.volume, driving ? 0.12f + 0.3f * thrust : 0f, Time.deltaTime);
+            motor.pitch = 0.7f + 0.6f * thrust;
             if (!driving && motor.volume <= 0.01f) motor.Stop();
         }
 
@@ -210,17 +244,17 @@ namespace Wanderer
         {
             if (!driving || cam == null) return;
             var ct = cam.transform;
-            if (driverView)
+            if (cockpitView)
             {
-                ct.position = transform.TransformPoint(new Vector3(-0.45f, 2.05f, 0.55f));
+                ct.position = transform.TransformPoint(new Vector3(0f, 1.82f, 1.25f));
                 ct.rotation = transform.rotation * Quaternion.Euler(lookPitch, lookYaw, 0f);
                 cam.nearClipPlane = 0.05f;
             }
             else
             {
-                camYaw = Mathf.LerpAngle(camYaw, heading, Mathf.Abs(speed) > 2f ? Time.deltaTime * 1.5f : 0f);
-                Vector3 centre = transform.position + Vector3.up * 1.6f;
-                Vector3 want = centre + Quaternion.Euler(camPitch, camYaw, 0f) * new Vector3(0f, 0f, -9.5f);
+                camYaw = Mathf.LerpAngle(camYaw, heading, Mathf.Abs(speed) > 3f ? Time.deltaTime * 1.6f : 0f);
+                Vector3 centre = transform.position + Vector3.up * 1.4f;
+                Vector3 want = centre + Quaternion.Euler(camPitch, camYaw, 0f) * new Vector3(0f, 0f, -camDist);
                 float g = Ground(want) + 1.2f;
                 if (want.y < g) want.y = g;
                 ct.position = Vector3.Lerp(ct.position, want, 1f - Mathf.Exp(-Time.deltaTime * 10f));

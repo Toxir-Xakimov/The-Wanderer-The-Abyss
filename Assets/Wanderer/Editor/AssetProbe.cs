@@ -75,17 +75,22 @@ namespace Wanderer.EditorTools
                 shots.Add(("crew", c + new Vector3(0.3f, 1.65f, 4.95f), new Vector3(10f, 180f, 0f)));
                 shots.Add(("crew2", c + new Vector3(-0.4f, 1.6f, 0.2f), new Vector3(8f, 35f, 0f)));
                 shots.Add(("engine", c + new Vector3(0.3f, 1.6f, -0.6f), new Vector3(10f, 200f, 0f)));
-                shots.Add(("cargo", c + new Vector3(0f, 1.7f, -4.8f), new Vector3(15f, 180f, 0f)));
+                shots.Add(("cargo", c + new Vector3(0.9f, 1.9f, -4.6f), new Vector3(22f, 195f, 0f)));
             }
             if (ship != null)
             {
                 Vector3 s0 = ship.transform.position;
-                shots.Add(("ship", s0 + ship.transform.rotation * new Vector3(-22f, 7f, 18f), Vector3.zero));
+                shots.Add(("ship", s0 + ship.transform.rotation * new Vector3(-26f, 9f, 34f), Vector3.zero));
+                shots.Add(("ship_low", s0 + ship.transform.rotation * new Vector3(4f, 1.7f, 13f), Vector3.zero));
             }
+            var van = GameObject.Find("Vanguard");
+            if (van != null) shots.Add(("vanguard", van.transform.position + new Vector3(-7.5f, 3.2f, 8f), Vector3.zero));
             foreach (var (name, pos, rot) in shots)
             {
                 cam.transform.position = pos;
-                cam.transform.rotation = name == "ship" ? Quaternion.LookRotation(ship.transform.position + Vector3.up * 4f - pos) : Quaternion.Euler(rot);
+                cam.transform.rotation = name == "ship" ? Quaternion.LookRotation(ship.transform.position + Vector3.up * 12f - pos)
+                                     : name == "ship_low" ? Quaternion.LookRotation(ship.transform.position + Vector3.up * 9f - pos)
+                                     : name == "vanguard" ? Quaternion.LookRotation(van.transform.position + Vector3.up * 1f - pos) : Quaternion.Euler(rot);
                 cam.Render();
                 RenderTexture.active = rt;
                 var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);

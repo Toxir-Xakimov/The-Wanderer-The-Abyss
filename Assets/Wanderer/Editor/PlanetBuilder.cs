@@ -74,8 +74,9 @@ var ship = BuildShip(terrain, new Vector3(26f, 0f, 20f)); Mark("done BuildShip")
             EditorUtility.DisplayProgressBar("Wanderer", "Astronaut", 0.9f);
 var astronaut = BuildPlayer(terrain); Mark("done BuildPlayer");
             ship.pilot = astronaut;
-            EditorUtility.DisplayProgressBar("Wanderer", "Ship cabin and rover", 0.92f);
+            EditorUtility.DisplayProgressBar("Wanderer", "Ship cabin and Vanguard", 0.92f);
             var cabin = BuildInterior(ship, astronaut); Mark("done BuildInterior");
+            cabin.rover = BuildRover(ship, astronaut);
             if (P.id == "KeplerAsh") ship.smoke = WreckSmoke(ship.transform);
             PlacePickups(terrain);
             EditorUtility.DisplayProgressBar("Wanderer", "Landmarks", 0.93f);
@@ -459,8 +460,8 @@ BuildFarGround(); Mark("done BuildFarGround");
             ShipModel(tr, out flame, out fl);
 
             var col = ship.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 3.0f, 0f);                     // the fuselage (you can walk under the wings)
-            col.size = new Vector3(5.0f, 4.4f, ShuttleLength * 0.97f);
+            col.center = new Vector3(0f, ExplorerHeight * 0.5f + 0.8f, 0f);   // the hull (you can walk between the legs)
+            col.size = new Vector3(5.6f, ExplorerHeight - 1.6f, 5.6f);
 
             ParticleSystem dust = null;
             var baseDust = AssetDatabase.LoadAssetAtPath<Material>("Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat");
@@ -517,7 +518,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             ctl.planetId = P.scene;
             ctl.landingZone = P.half - 500f;
             ctl.hazeColor = P.haze;
-            ctl.centreHeight = 3.2f;
+            ctl.centreHeight = 11f;
             return ctl;
         }
 

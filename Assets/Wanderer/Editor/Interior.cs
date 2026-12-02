@@ -501,31 +501,36 @@ namespace Wanderer.EditorTools
             var coreLight = new GameObject("Reactor light"); coreLight.transform.SetParent(c, false); coreLight.transform.localPosition = new Vector3(-1.0f, 1.3f, -2.3f);
             var cl = coreLight.AddComponent<Light>(); cl.type = LightType.Point; cl.color = new Color(0.4f, 0.85f, 1f); cl.range = 4.5f; cl.intensity = 1.2f;
 
-            // ---- equipment bay: suit alcoves, a workbench, storage, the rear ramp
+            // ---- hangar: the Vanguard parked on its launch pad (nose to the rear ramp), suit alcoves by the door
             foreach (float sx in new[] { -1f, 1f })
-                for (int k = 0; k < 2; k++)
+            {
+                float z = -4.92f;
+                Box(c, "Suit alcove", new Vector3(sx * (CabW - 0.3f), 1.15f, z), new Vector3(0.6f, 2.3f, 0.85f), mPanel);
+                Box(c, "Alcove back", new Vector3(sx * (CabW - 0.59f), 1.25f, z), new Vector3(0.02f, 1.9f, 0.72f), mRib, false);
+                Box(c, "Alcove light", new Vector3(sx * (CabW - 0.59f), 2.22f, z), new Vector3(0.03f, 0.03f, 0.65f), mStripGlow, false);
+                float x = sx * (CabW - 0.72f);
+                Prop(c, "Suit torso", Cube, mBed, new Vector3(x, 1.45f, z), Vector3.zero, new Vector3(0.26f, 0.6f, 0.42f));
+                Prop(c, "Suit helmet", Ball, mPanel, new Vector3(x, 1.95f, z), Vector3.zero, Vector3.one * 0.3f);
+                Prop(c, "Suit visor", Ball, mDark, new Vector3(x - sx * 0.07f, 1.95f, z), Vector3.zero, new Vector3(0.22f, 0.2f, 0.24f));
+                foreach (float side in new[] { -1f, 1f })
                 {
-                    float z = -5.6f - k * 1.2f;
-                    Box(c, "Suit alcove", new Vector3(sx * (CabW - 0.35f), 1.15f, z), new Vector3(0.7f, 2.3f, 1.05f), mPanel);
-                    Box(c, "Alcove back", new Vector3(sx * (CabW - 0.69f), 1.25f, z), new Vector3(0.02f, 1.9f, 0.9f), mRib, false);
-                    Box(c, "Alcove light", new Vector3(sx * (CabW - 0.69f), 2.22f, z), new Vector3(0.03f, 0.03f, 0.8f), mStripGlow, false);
-                    float x = sx * (CabW - 0.82f);
-                    Prop(c, "Suit torso", Cube, mBed, new Vector3(x, 1.45f, z), Vector3.zero, new Vector3(0.28f, 0.6f, 0.45f));
-                    Prop(c, "Suit pack", Cube, mPanel, new Vector3(x + sx * 0.18f, 1.5f, z), Vector3.zero, new Vector3(0.14f, 0.5f, 0.38f));
-                    Prop(c, "Suit helmet", Ball, mPanel, new Vector3(x, 1.95f, z), Vector3.zero, Vector3.one * 0.32f);
-                    Prop(c, "Suit visor", Ball, mDark, new Vector3(x - sx * 0.07f, 1.95f, z), Vector3.zero, new Vector3(0.24f, 0.22f, 0.26f));
-                    foreach (float side in new[] { -1f, 1f })
-                    {
-                        Prop(c, "Suit arm", CylMesh, mBed, new Vector3(x, 1.38f, z + side * 0.3f), Vector3.zero, new Vector3(0.12f, 0.28f, 0.12f));
-                        Prop(c, "Suit leg", CylMesh, mBed, new Vector3(x, 0.78f, z + side * 0.11f), Vector3.zero, new Vector3(0.15f, 0.36f, 0.15f));
-                    }
+                    Prop(c, "Suit arm", CylMesh, mBed, new Vector3(x, 1.38f, z + side * 0.28f), Vector3.zero, new Vector3(0.11f, 0.27f, 0.11f));
+                    Prop(c, "Suit leg", CylMesh, mBed, new Vector3(x, 0.78f, z + side * 0.1f), Vector3.zero, new Vector3(0.14f, 0.35f, 0.14f));
                 }
-            Prop(c, "Workbench", Cube, mPanel, new Vector3(0f, 0.45f, -8.3f), Vector3.zero, new Vector3(2.0f, 0.9f, 0.7f), true);
-            Prop(c, "Bench top", Cube, mRib, new Vector3(0f, 0.91f, -8.3f), Vector3.zero, new Vector3(2.05f, 0.03f, 0.75f));
-            Prop(c, "Tool case", Cube, mDark, new Vector3(-0.5f, 1.0f, -8.35f), new Vector3(0f, 12f, 0f), new Vector3(0.5f, 0.15f, 0.3f));
-            Prop(c, "Scanner", Cube, ScreenMat("BenchScreen", 61, new Color(0.35f, 0.85f, 1f)), new Vector3(0.45f, 1.15f, -8.55f), new Vector3(-12f, 0f, 0f), new Vector3(0.6f, 0.38f, 0.02f));
-            Box(c, "Crate", new Vector3(1.75f, 0.35f, -4.2f), new Vector3(0.7f, 0.7f, 0.7f), mPanel);
-            Box(c, "Crate band", new Vector3(1.75f, 0.35f, -4.2f), new Vector3(0.72f, 0.06f, 0.72f), mRib, false);
+            }
+            var parked = new GameObject("Vanguard (parked)");
+            parked.transform.SetParent(c, false);
+            parked.transform.localPosition = new Vector3(0f, 0.02f, -7.35f);
+            parked.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            parked.transform.localScale = Vector3.one * 0.55f;
+            Transform pEx; Light pLight;
+            VanguardModel(parked.transform, out pEx, out pLight);
+            pEx.gameObject.SetActive(false); pLight.enabled = false;
+            var pc = parked.AddComponent<BoxCollider>(); pc.center = new Vector3(0f, 1.1f, 0f); pc.size = new Vector3(1.9f, 1.3f, 7.4f);
+            Box(c, "Pad line L", new Vector3(-1.1f, 0.012f, -7.35f), new Vector3(0.04f, 0.01f, 4.0f), mStripGlow, false);
+            Box(c, "Pad line R", new Vector3(1.1f, 0.012f, -7.35f), new Vector3(0.04f, 0.01f, 4.0f), mStripGlow, false);
+            Prop(c, "Launch screen", Cube, ScreenMat("LaunchScreen", 61, new Color(0.35f, 0.85f, 1f)), new Vector3(-CabW + 0.04f, 1.55f, -6.6f), new Vector3(0f, 90f, 0f), new Vector3(0.9f, 0.5f, 0.02f));
+            Use(c, "rover", "Launch the Vanguard", new Vector3(0f, 1.2f, -5.25f), 1.9f);
             var garageSpawn = new GameObject("Garage spawn").transform;
             garageSpawn.SetParent(c, false); garageSpawn.localPosition = new Vector3(0f, 0.1f, -3.8f); garageSpawn.localRotation = Quaternion.identity;
             Lamp(c, new Vector3(0f, CabH - 0.12f, -7.0f), new Color(1f, 0.96f, 0.88f), 7f, 1.8f, true);
@@ -540,8 +545,8 @@ namespace Wanderer.EditorTools
             // the cockpit screen: a camera above the shuttle's canopy, rendering only while you are inside
             var nose = new GameObject("Nose camera");
             nose.transform.SetParent(ship.transform, false);
-            nose.transform.localPosition = new Vector3(0f, BodyY + 1.75f, 6.3f);       // inside the canopy
-            nose.transform.localRotation = Quaternion.Euler(6f, 0f, 0f);
+            nose.transform.localPosition = new Vector3(0f, 18.4f, 2.75f);              // the forward cockpit windows
+            nose.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
             var ncam = nose.AddComponent<Camera>();
             ncam.targetTexture = screenRT;
             ncam.fieldOfView = 62f; ncam.nearClipPlane = 0.5f; ncam.farClipPlane = 6000f;
@@ -557,6 +562,7 @@ namespace Wanderer.EditorTools
             ic.lampOn = mLampOn; ic.lampOff = mLampOff;
             ic.holo = holo.transform;
             ic.noseCam = ncam;
+            ic.garageRover = parked;
             return ic;
         }
 
@@ -607,22 +613,23 @@ namespace Wanderer.EditorTools
 
         static Material[] roverMats;
 
+        /// <summary>The Vanguard you fly: launched from the hangar, it starts parked (inactive) until you launch it.</summary>
         static RoverController BuildRover(ShipController ship, AstronautController pilot)
         {
-            var go = new GameObject("Rover");
-            go.transform.position = ship.transform.position + new Vector3(10f, 0f, 0f);
-            var wheels = RoverModel(go.transform, true);
-            foreach (float x in new[] { -0.6f, 0.6f })
-            {
-                var hl = new GameObject("Headlight beam");
-                hl.transform.SetParent(go.transform, false);
-                hl.transform.localPosition = new Vector3(x, 1.0f, 2.1f);
-                hl.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
-                var l = hl.AddComponent<Light>();
-                l.type = LightType.Spot; l.range = 45f; l.spotAngle = 60f; l.innerSpotAngle = 30f; l.intensity = 25f; l.color = new Color(1f, 0.96f, 0.88f);
-                l.shadows = LightShadows.None;
-            }
-            var camGo = new GameObject("Rover camera");
+            var go = new GameObject("Vanguard");
+            go.transform.position = ship.transform.position + new Vector3(18f, 0f, 0f);
+            Transform ex; Light el;
+            VanguardModel(go.transform, out ex, out el);
+            var col = go.AddComponent<BoxCollider>(); col.center = new Vector3(0f, 1.1f, 0f); col.size = new Vector3(2.0f, 1.3f, 7.4f);
+            var hl = new GameObject("Landing light");
+            hl.transform.SetParent(go.transform, false);
+            hl.transform.localPosition = new Vector3(0f, 0.7f, 3.2f);
+            hl.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            var l = hl.AddComponent<Light>();
+            l.type = LightType.Spot; l.range = 70f; l.spotAngle = 55f; l.innerSpotAngle = 25f; l.intensity = 40f; l.color = new Color(1f, 0.96f, 0.9f);
+            l.shadows = LightShadows.None;
+
+            var camGo = new GameObject("Vanguard camera");
             var cam = camGo.AddComponent<Camera>();
             camGo.tag = "MainCamera";
             cam.nearClipPlane = 0.2f; cam.farClipPlane = 12000f; cam.fieldOfView = 68f;
@@ -636,7 +643,8 @@ namespace Wanderer.EditorTools
             motor.loop = true; motor.playOnAwake = false; motor.volume = 0f; motor.spatialBlend = 0.6f; motor.minDistance = 8f;
 
             var rc = go.AddComponent<RoverController>();
-            rc.pilot = pilot; rc.ship = ship; rc.cam = cam; rc.wheels = wheels; rc.motor = motor;
+            rc.pilot = pilot; rc.ship = ship; rc.cam = cam; rc.motor = motor; rc.exhaust = ex; rc.exhaustLight = el;
+            rc.headlights = new[] { l };
             return rc;
         }
     }

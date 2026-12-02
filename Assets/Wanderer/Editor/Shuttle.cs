@@ -7,18 +7,13 @@ using UnityEngine.Rendering;
 namespace Wanderer.EditorTools
 {
     /// <summary>
-    /// The ship, modelled here: a 20 m surface-to-orbit shuttle. Lofted fuselage with a white panelled hull and
-    /// dark heat-shield belly, a bubble canopy, swept wings with nav lights, twin canted tail fins, two engine
-    /// nacelles with bell nozzles, four belly lift jets and three landing legs. Nose along +Z, feet at y = 0.
+    /// The ships, modelled here: Explorer-01, the 25.6 m hexagonal lander you travel in (stands on its tail,
+    /// nose up), and the Vanguard, the small delta-wing shuttle carried in its bay for flying around a planet.
     /// The exhaust is drawn by ThrusterFX: hot nozzles and a faint short plume, no solid fire cone.
     /// </summary>
     public static partial class PlanetBuilder
     {
         const string ShuttleGen = Root + "/Generated/Shuttle";
-        public const float ShuttleLength = 20f;
-        public const float ShuttleHeight = 6.6f;     // ground to fin tips
-        public const float ShuttleWidth = 15f;       // wing tip to wing tip
-        const float BodyY = 3.0f;                    // fuselage axis height above the ground
 
         static void EnsureFolderPath(string p)
         {
@@ -137,10 +132,12 @@ namespace Wanderer.EditorTools
             if (!shuttleFresh)
             {
                 // the first build after a recompile makes the meshes again (so changes to the model show up)
-                foreach (var n in new[] { "Fuselage", "Canopy", "Wing", "Fin", "Nozzle", "Disc" }) AssetDatabase.DeleteAsset(ShuttleGen + "/" + n + ".asset");
+                foreach (var n in new[] { "Fuselage", "Canopy", "Wing", "Fin", "Nozzle", "Disc", "ExplorerHull", "ExplorerBase", "ExplorerBand", "HexPlate", "VanguardBody", "VanguardCanopy", "VanguardWing", "VanguardFin" }) AssetDatabase.DeleteAsset(ShuttleGen + "/" + n + ".asset");
                 shuttleFresh = true;
             }
             var panel = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/int_panel.png");
+            bool have = sHull != null && AssetDatabase.GetAssetPath(sHull).StartsWith(Gen);   // made once per world: remaking would orphan earlier parts
+            if (!have) {
             sHull = Lit("ShuttleHull", new Color(0.86f, 0.87f, 0.89f), 0.55f, panel, new Vector2(1f, 1f)); sHull.SetFloat("_Metallic", 0.25f);
             sBelly = Lit("ShuttleBelly", new Color(0.13f, 0.135f, 0.14f), 0.35f, panel, new Vector2(2f, 2f));
             sTrim = Lit("ShuttleTrim", new Color(0.24f, 0.25f, 0.27f), 0.6f); sTrim.SetFloat("_Metallic", 0.8f);
@@ -150,6 +147,8 @@ namespace Wanderer.EditorTools
             sNavG = Lit("ShuttleNavGreen", Color.black, 0.5f, null, null, new Color(0.15f, 3f, 0.4f));
             sNav = Lit("ShuttleNavWhite", Color.black, 0.5f, null, null, new Color(2.5f, 2.5f, 2.5f));
             sHeat = Lit("ShuttleNozzleHeat", Color.black, 0.6f, null, null, new Color(1.3f, 0.45f, 0.15f));
+            sAccent = Lit("ShuttleAccent", new Color(0.92f, 0.45f, 0.12f), 0.45f);
+            }
             shuttleCyl = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
             shuttleNozzle = AssetDatabase.LoadAssetAtPath<Mesh>(ShuttleGen + "/Nozzle.asset");
             if (shuttleNozzle == null)
@@ -178,128 +177,211 @@ namespace Wanderer.EditorTools
             return m != null ? m : ShuttleAsset(make(), name + ".asset");
         }
 
+        public const float ExplorerHeight = 25.6f;     // pads to nose tip
+        public const float ExplorerRadius = 3.3f;      // hexagonal hull, centre to corner
+        public const float ExplorerReach = 9.5f;       // centre to the outside of a landing pad
+
+        // the hull's outline: (corner radius, height), pads at y = 0
+        static readonly Vector2[] ExplorerProfile =
+        {
+            new Vector2(0f, 1.55f), new Vector2(2.5f, 1.55f), new Vector2(3.0f, 2.3f), new Vector2(3.3f, 3.2f), new Vector2(3.3f, 15.6f),
+            new Vector2(3.1f, 17.3f), new Vector2(2.75f, 19.3f), new Vector2(2.2f, 21.2f), new Vector2(1.5f, 22.9f), new Vector2(0.8f, 24.3f),
+            new Vector2(0.3f, 25.2f), new Vector2(0f, 25.6f),
+        };
+
+        static float HullR(float y)
+        {
+            var p = ExplorerProfile;
+            for (int i = 0; i + 1 < p.Length; i++)
+                if (y >= p[i].y && y <= p[i + 1].y) return Mathf.Lerp(p[i].x, p[i + 1].x, Mathf.InverseLerp(p[i].y, p[i + 1].y, y));
+            return 0f;
+        }
+
+        /// <summary>A lathe with flat facets (seg = 6 makes a hexagonal prism), corners starting at angle a0.</summary>
+        static Mesh FacetLathe(string name, Vector2[] prof, int seg, float a0Deg, float yc = float.NaN)
+        {
+            if (float.IsNaN(yc)) { yc = 0f; foreach (var q in prof) yc += q.y / prof.Length; }
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            for (int i = 0; i + 1 < prof.Length; i++)
+                for (int j = 0; j < seg; j++)
+                {
+                    float a = a0Deg * Mathf.Deg2Rad + j / (float)seg * Mathf.PI * 2f, b = a + Mathf.PI * 2f / seg;
+                    Vector3 p00 = new Vector3(Mathf.Cos(a) * prof[i].x, prof[i].y, Mathf.Sin(a) * prof[i].x);
+                    Vector3 p01 = new Vector3(Mathf.Cos(b) * prof[i].x, prof[i].y, Mathf.Sin(b) * prof[i].x);
+                    Vector3 p10 = new Vector3(Mathf.Cos(a) * prof[i + 1].x, prof[i + 1].y, Mathf.Sin(a) * prof[i + 1].x);
+                    Vector3 p11 = new Vector3(Mathf.Cos(b) * prof[i + 1].x, prof[i + 1].y, Mathf.Sin(b) * prof[i + 1].x);
+                    int s = v.Count;
+                    v.Add(p00); v.Add(p01); v.Add(p11); v.Add(p10);
+                    float w = Mathf.Max(prof[i].x, prof[i + 1].x);
+                    uv.Add(new Vector2(0f, prof[i].y / 3f)); uv.Add(new Vector2(w / 3f, prof[i].y / 3f)); uv.Add(new Vector2(w / 3f, prof[i + 1].y / 3f)); uv.Add(new Vector2(0f, prof[i + 1].y / 3f));
+                    Vector3 mid = (p00 + p01 + p10 + p11) * 0.25f, outw = mid - Vector3.up * yc;    // away from a point on the axis
+                    Vector3 n = Vector3.Cross(p01 - p00, p11 - p00) + Vector3.Cross(p11 - p00, p10 - p00);   // normal of (s, s+1, s+2, s+3)
+                    if (Vector3.Dot(n, outw) > 0f) t.AddRange(new[] { s, s + 1, s + 2, s, s + 2, s + 3 });
+                    else t.AddRange(new[] { s, s + 2, s + 1, s, s + 3, s + 2 });
+                }
+            var m = new Mesh { name = name };
+            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0);
+            m.RecalculateNormals(); m.RecalculateTangents(); m.RecalculateBounds();
+            return m;
+        }
+
+        static Mesh hexPlate;
+        static Material sAccent;
+
+        /// <summary>A point on hull face k (0..5, face k faces angle 30 + 60k) at height y, 'side' metres across it, 'out' off it.</summary>
+        static Vector3 OnFace(int k, float y, float side, float outOff, out Quaternion facing)
+        {
+            float ak = (30f + 60f * k) * Mathf.Deg2Rad;
+            Vector3 n = new Vector3(Mathf.Cos(ak), 0f, Mathf.Sin(ak)), tng = new Vector3(-Mathf.Sin(ak), 0f, Mathf.Cos(ak));
+            float ap = HullR(y) * 0.8660254f;
+            float lean = (HullR(y + 0.3f) - HullR(y - 0.3f)) / 0.6f * 0.8660254f;          // the face leans in as the nose narrows
+            Vector3 nt = (n - Vector3.up * lean).normalized;
+            facing = Quaternion.LookRotation(nt, Vector3.up);
+            return n * ap + tng * side + Vector3.up * y + nt * outOff;
+        }
+
+        static GameObject Strut(Transform parent, string name, Mesh mesh, Material mat, Vector3 a, Vector3 b, float thick)
+        {
+            Vector3 d = b - a;
+            var go = Part(parent, name, mesh, mat, (a + b) * 0.5f, Vector3.zero, new Vector3(thick, d.magnitude * (mesh == Cube ? 1f : 0.5f), thick));
+            go.transform.localRotation = Quaternion.FromToRotation(Vector3.up, d.normalized);
+            return go;
+        }
+
         /// <summary>
-        /// Builds the shuttle under 'tr'. 'flame' is the exhaust holder the controllers scale with thrust (its -Y
-        /// points backwards); 'fl' the engine light.
+        /// Builds Explorer-01 under 'tr': a 25.6 m hexagonal-prism lander with a pointed nose, standing on four
+        /// multi-jointed landing legs. Cockpit windows near the top, a climbing ladder up the front face to the hatch,
+        /// thruster bays round the base and five engine bells underneath. Nose along +Y, pads at y = 0, front = +Z.
+        /// 'flame' is the exhaust holder the controllers scale with thrust; 'fl' the engine light.
         /// </summary>
         static void ShipModel(Transform tr, out Transform flame, out Light fl)
         {
             ShuttleParts();
+            hexPlate = LoadOr("HexPlate", () => FacetLathe("HexPlate", new[] { new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, -0.5f), new Vector2(0f, -0.5f) }, 6, 0f, 0f));
             var body = new GameObject("Hull").transform;
             body.SetParent(tr, false);
 
-            // ---- fuselage: tail (-z) to nose (+z)
-            var secs = new[]
+            // ---- hull: hexagonal prism, flared skirt, faceted nose
+            Part(body, "Hull", LoadOr("ExplorerHull", () => FacetLathe("ExplorerHull", ExplorerProfile, 6, 0f)), sHull, Vector3.zero, Vector3.zero, Vector3.one);
+            Part(body, "Base plate", LoadOr("ExplorerBase", () => FacetLathe("ExplorerBase", new[] { new Vector2(2.5f, 1.56f), new Vector2(0f, 1.56f) }, 6, 0f, 6f)), sBelly, Vector3.zero, Vector3.zero, Vector3.one);
+            var band = LoadOr("ExplorerBand", () => FacetLathe("ExplorerBand", new[] { new Vector2(1f, -0.5f), new Vector2(1f, 0.5f) }, 6, 0f));
+            foreach (var b in new[] { new Vector3(3.2f, 0.16f, 3.36f), new Vector3(8.8f, 0.14f, 3.36f), new Vector3(15.5f, 0.18f, 3.36f) })
+                Part(body, "Panel band", band, sTrim, new Vector3(0f, b.x, 0f), Vector3.zero, new Vector3(b.z, b.y, b.z));
+            Part(body, "Accent band", band, sAccent, new Vector3(0f, 12.4f, 0f), Vector3.zero, new Vector3(3.345f, 0.45f, 3.345f));
+            Part(body, "Nose band", band, sTrim, new Vector3(0f, 21.2f, 0f), Vector3.zero, new Vector3(2.27f, 0.12f, 2.27f));
+            // vertical seams down the corners
+            for (int j = 0; j < 6; j++)
             {
-                new Sec(-9.4f, 1.35f, 0.95f, 0.8f, BodyY + 0.1f, 3.2f),
-                new Sec(-8.6f, 1.95f, 1.35f, 1.0f, BodyY + 0.05f, 3.4f),
-                new Sec(-6.5f, 2.3f, 1.65f, 1.15f, BodyY, 3.4f),
-                new Sec(-2.5f, 2.45f, 1.8f, 1.2f, BodyY, 3.3f),
-                new Sec(1.5f, 2.4f, 1.8f, 1.15f, BodyY - 0.02f, 3.1f),
-                new Sec(4.5f, 2.15f, 1.6f, 1.05f, BodyY - 0.08f, 2.9f),
-                new Sec(6.8f, 1.7f, 1.25f, 0.9f, BodyY - 0.18f, 2.6f),
-                new Sec(8.5f, 1.15f, 0.85f, 0.7f, BodyY - 0.28f, 2.4f),
-                new Sec(9.6f, 0.55f, 0.42f, 0.38f, BodyY - 0.35f, 2.2f),
-                new Sec(10.1f, 0.12f, 0.1f, 0.1f, BodyY - 0.38f, 2f),
-            };
-            var fus = LoadOr("Fuselage", () => Loft("Fuselage", secs, 48, true));
-            var fgo = new GameObject("Fuselage"); fgo.transform.SetParent(body, false);
-            fgo.AddComponent<MeshFilter>().sharedMesh = fus;
-            fgo.AddComponent<MeshRenderer>().sharedMaterials = new[] { sHull, sBelly };
-
-            // ---- canopy: a dark glass bubble over the cockpit
-            var can = new[]
-            {
-                new Sec(3.2f, 0.25f, 0.12f, 0.05f, BodyY + 1.55f, 2.4f),
-                new Sec(4.2f, 0.95f, 0.55f, 0.1f, BodyY + 1.42f, 2.6f),
-                new Sec(5.6f, 1.05f, 0.6f, 0.1f, BodyY + 1.2f, 2.6f),
-                new Sec(6.9f, 0.85f, 0.42f, 0.1f, BodyY + 0.95f, 2.4f),
-                new Sec(7.7f, 0.35f, 0.15f, 0.05f, BodyY + 0.7f, 2.2f),
-            };
-            Part(body, "Canopy", LoadOr("Canopy", () => Loft("Canopy", can, 32, false)), sGlass, Vector3.zero, Vector3.zero, Vector3.one);
-            Part(body, "Canopy frame", shuttleCyl, sTrim, new Vector3(0f, BodyY + 1.98f, 5.4f), new Vector3(90f, 0f, 0f), new Vector3(0.08f, 1.4f, 0.08f));
-
-            // ---- wings with a little dihedral, nav lights at the tips
-            var wing = LoadOr("Wing", () => Slab("Wing", -6.6f, 1.2f, -7.9f, -4.9f, 5.3f, 0.42f, 0.14f, 0.35f));
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                Part(body, "Wing", wing, sHull, new Vector3(sx * 2.15f, BodyY - 0.55f, 0f), Vector3.zero, new Vector3(sx, 1f, 1f));
-                Part(body, "Wing belly", wing, sBelly, new Vector3(sx * 2.15f, BodyY - 0.62f, 0f), Vector3.zero, new Vector3(sx * 0.98f, 0.6f, 0.98f));
-                Part(body, "Nav light", Ball, sx < 0 ? sNavR : sNavG, new Vector3(sx * 7.45f, BodyY - 0.2f, -6.4f), Vector3.zero, Vector3.one * 0.16f);
-                Part(body, "Wing stripe", Cube, sTrim, new Vector3(sx * 5.2f, BodyY - 0.31f, -4.6f), new Vector3(0f, sx * -26f, 0f), new Vector3(0.18f, 0.02f, 2.4f));
+                float a = j * 60f * Mathf.Deg2Rad;
+                Part(body, "Corner seam", Cube, sTrim, new Vector3(Mathf.Cos(a) * 3.31f, 9.4f, Mathf.Sin(a) * 3.31f), new Vector3(0f, -j * 60f, 0f), new Vector3(0.09f, 12.4f, 0.09f));
             }
 
-            // ---- twin tail fins, canted outwards
-            var fin = LoadOr("Fin", () => Slab("Fin", -9.0f, -5.4f, -9.6f, -8.0f, 2.3f, 0.3f, 0.1f, 0f));
-            foreach (float sx in new[] { -1f, 1f })
+            // ---- cockpit windows: hexagonal frames, two forward and one each side, plus a small top light
+            void Window(int k, float y, float side, float w, float h)
             {
-                float tilt = sx > 0 ? 75f : 105f;
-                Part(body, "Tail fin", fin, sHull, new Vector3(sx * 0.95f, BodyY + 1.45f, 0f), new Vector3(0f, 0f, tilt), Vector3.one);
-                Part(body, "Fin light", Ball, sNav, new Vector3(sx * 0.95f + 2.25f * Mathf.Cos(tilt * Mathf.Deg2Rad), BodyY + 1.45f + 2.25f * Mathf.Sin(tilt * Mathf.Deg2Rad), -8.8f), Vector3.zero, Vector3.one * 0.12f);
+                Quaternion q;
+                Vector3 p = OnFace(k, y, side, 0.03f, out q);
+                var fr = Part(body, "Window frame", hexPlate, sTrim, p, Vector3.zero, new Vector3(w + 0.22f, 0.08f, h + 0.22f));
+                fr.transform.localRotation = q * Quaternion.Euler(90f, 0f, 0f);
+                var gl = Part(body, "Window", hexPlate, sGlass, OnFace(k, y, side, 0.08f, out q), Vector3.zero, new Vector3(w, 0.06f, h));
+                gl.transform.localRotation = q * Quaternion.Euler(90f, 0f, 0f);
+            }
+            Window(1, 18.3f, -0.72f, 1.05f, 0.9f); Window(1, 18.3f, 0.72f, 1.05f, 0.9f);
+            Window(1, 19.55f, 0f, 0.6f, 0.5f);
+            Window(0, 18.2f, 0f, 1.0f, 0.85f); Window(2, 18.2f, 0f, 1.0f, 0.85f);
+            foreach (int k in new[] { 0, 2, 3, 5 }) Window(k, 10.6f, 0f, 0.55f, 0.55f);       // habitation deck portholes
+
+            // ---- hatch on the front face and the climbing ladder up to it
+            {
+                Quaternion q;
+                var h = Part(body, "Hatch frame", Cube, sTrim, OnFace(1, 14.6f, 0f, 0.03f, out q), Vector3.zero, new Vector3(1.5f, 2.2f, 0.08f)); h.transform.localRotation = q;
+                h = Part(body, "Hatch", Cube, sHull, OnFace(1, 14.6f, 0f, 0.07f, out q), Vector3.zero, new Vector3(1.25f, 1.95f, 0.05f)); h.transform.localRotation = q;
+                h = Part(body, "Hatch light", Cube, sNav, OnFace(1, 15.8f, 0f, 0.06f, out q), Vector3.zero, new Vector3(0.9f, 0.06f, 0.05f)); h.transform.localRotation = q;
+                h = Part(body, "Hatch handle", Cube, sAccent, OnFace(1, 14.5f, 0.45f, 0.12f, out q), Vector3.zero, new Vector3(0.08f, 0.4f, 0.08f)); h.transform.localRotation = q;
+                foreach (float sx in new[] { -0.36f, 0.36f })
+                {
+                    Strut(body, "Ladder rail", shuttleCyl, sTrim, OnFace(1, 3.4f, sx, 0.24f, out q), OnFace(1, 13.4f, sx, 0.24f, out q), 0.07f);
+                    Strut(body, "Ladder rail", shuttleCyl, sTrim, OnFace(1, 3.4f, sx, 0.24f, out q), new Vector3(-sx, 0.9f, 3.15f), 0.07f);
+                }
+                for (float y = 1.2f; y < 13.4f; y += 0.4f)
+                {
+                    Vector3 c = y > 3.4f ? OnFace(1, y, 0f, 0.24f, out q) : Vector3.Lerp(new Vector3(0f, 0.9f, 3.15f), OnFace(1, 3.4f, 0f, 0.24f, out q), (y - 0.9f) / 2.5f);
+                    Part(body, "Ladder rung", shuttleCyl, sTrim, c, new Vector3(0f, 0f, 90f), new Vector3(0.05f, 0.36f, 0.05f));
+                }
             }
 
-            // ---- engine nacelles with bell nozzles
-            Vector3[] nozzles = { new Vector3(-1.55f, BodyY + 0.15f, -10.3f), new Vector3(1.55f, BodyY + 0.15f, -10.3f) };
-            foreach (var n in nozzles)
-            {
-                Part(body, "Nacelle", shuttleCyl, sTrim, new Vector3(n.x, n.y, -7.6f), new Vector3(90f, 0f, 0f), new Vector3(1.3f, 2.6f, 1.3f));
-                Part(body, "Nacelle intake", shuttleCyl, sBelly, new Vector3(n.x, n.y, -4.95f), new Vector3(90f, 0f, 0f), new Vector3(1.15f, 0.06f, 1.15f));
-                Part(body, "Nacelle band", shuttleCyl, sHull, new Vector3(n.x, n.y, -6.2f), new Vector3(90f, 0f, 0f), new Vector3(1.34f, 0.25f, 1.34f));
-                Part(body, "Nozzle", shuttleNozzle, sNozzle, new Vector3(n.x, n.y, -9.25f), new Vector3(-90f, 0f, 0f), Vector3.one * 1.2f);
-                Part(body, "Nozzle heat", shuttleDisc, sHeat, new Vector3(n.x, n.y, -9.3f), new Vector3(-90f, 0f, 0f), Vector3.one * 0.8f);
-            }
-
-            // ---- landing legs: nose leg and two main legs, pads at y = 0
-            void Leg(Vector3 top, Vector3 foot)
-            {
-                Vector3 mid = (top + foot) * 0.5f, d = top - foot;
-                var rot = Quaternion.FromToRotation(Vector3.up, d.normalized);
-                var leg = Part(body, "Leg", shuttleCyl, sTrim, mid, Vector3.zero, new Vector3(0.22f, d.magnitude * 0.5f, 0.22f));
-                leg.transform.localRotation = rot;
-                var piston = Part(body, "Leg piston", shuttleCyl, sNozzle, Vector3.Lerp(foot, top, 0.3f), Vector3.zero, new Vector3(0.3f, 0.35f, 0.3f));
-                piston.transform.localRotation = rot;
-                Part(body, "Foot pad", shuttleCyl, sTrim, new Vector3(foot.x, 0.06f, foot.z), Vector3.zero, new Vector3(0.75f, 0.06f, 0.75f));
-            }
-            Leg(new Vector3(0f, BodyY - 0.9f, 6.2f), new Vector3(0f, 0.1f, 6.8f));
-            Leg(new Vector3(-1.6f, BodyY - 1.0f, -4.8f), new Vector3(-2.3f, 0.1f, -5.2f));
-            Leg(new Vector3(1.6f, BodyY - 1.0f, -4.8f), new Vector3(2.3f, 0.1f, -5.2f));
-
-            // ---- details: hatch, windows, antenna, RCS blocks
-            Part(body, "Hatch", Cube, sTrim, new Vector3(-2.36f, BodyY - 0.1f, 0.8f), new Vector3(0f, 0f, 4f), new Vector3(0.04f, 1.7f, 1.0f));
-            Part(body, "Hatch light", Cube, sNav, new Vector3(-2.38f, BodyY + 0.85f, 0.8f), Vector3.zero, new Vector3(0.03f, 0.05f, 0.6f));
+            // ---- four multi-jointed landing legs with fairings on the hull
             for (int i = 0; i < 4; i++)
-                foreach (float sx in new[] { -1f, 1f })
-                    Part(body, "Window", Cube, sGlass, new Vector3(sx * 2.32f, BodyY + 0.55f, -1.6f + i * 1.0f), new Vector3(0f, 0f, sx * -12f), new Vector3(0.04f, 0.32f, 0.55f));
-            Part(body, "Antenna", shuttleCyl, sTrim, new Vector3(0.6f, BodyY + 2.15f, -3.0f), Vector3.zero, new Vector3(0.05f, 0.45f, 0.05f));
-            Part(body, "Antenna tip", Ball, sNavR, new Vector3(0.6f, BodyY + 2.62f, -3.0f), Vector3.zero, Vector3.one * 0.09f);
-            foreach (float sx in new[] { -1f, 1f })
-                Part(body, "RCS block", Cube, sTrim, new Vector3(sx * 1.6f, BodyY + 0.6f, 7.2f), new Vector3(0f, 0f, sx * -30f), new Vector3(0.25f, 0.2f, 0.4f));
+            {
+                float phi = (45f + 90f * i) * Mathf.Deg2Rad;
+                Vector3 d = new Vector3(Mathf.Cos(phi), 0f, Mathf.Sin(phi));
+                Vector3 hip = d * 3.05f + Vector3.up * 7.2f, knee = d * 6.3f + Vector3.up * 6.0f, foot = d * 8.6f + Vector3.up * 0.55f;
+                var fair = Part(body, "Leg fairing", Cube, sBelly, d * 3.12f + Vector3.up * 5.4f, Vector3.zero, new Vector3(1.3f, 5.0f, 0.14f));
+                fair.transform.localRotation = Quaternion.LookRotation(d);
+                Strut(body, "Upper strut", Cube, sTrim, hip, knee, 0.5f);
+                Strut(body, "Lower strut", shuttleCyl, sHull, knee, foot, 0.42f);
+                Strut(body, "Lower sleeve", shuttleCyl, sTrim, knee, Vector3.Lerp(knee, foot, 0.45f), 0.5f);
+                Vector3 jack0 = d * 3.15f + Vector3.up * 3.0f, jack1 = Vector3.Lerp(knee, foot, 0.4f);
+                Strut(body, "Hydraulic ram", shuttleCyl, sNozzle, jack0, Vector3.Lerp(jack0, jack1, 0.55f), 0.3f);
+                Strut(body, "Hydraulic rod", shuttleCyl, sHull, Vector3.Lerp(jack0, jack1, 0.5f), jack1, 0.16f);
+                Part(body, "Hip joint", Ball, sTrim, hip, Vector3.zero, Vector3.one * 0.7f);
+                Part(body, "Knee joint", Ball, sTrim, knee, Vector3.zero, Vector3.one * 0.62f);
+                Part(body, "Ankle", Ball, sTrim, foot, Vector3.zero, Vector3.one * 0.5f);
+                Part(body, "Foot pad", shuttleCyl, sTrim, new Vector3(foot.x, 0.14f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(1.8f, 0.14f, 1.8f));
+                Part(body, "Pad rim", shuttleCyl, sBelly, new Vector3(foot.x, 0.04f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(2.0f, 0.04f, 2.0f));
+                Part(body, "Knee light", Ball, i % 2 == 0 ? sNavR : sNavG, knee + Vector3.up * 0.4f, Vector3.zero, Vector3.one * 0.16f);
+            }
+
+            // ---- thruster bays round the base and RCS quads under the nose
+            foreach (int k in new[] { 0, 2, 3, 5 })
+            {
+                Quaternion q;
+                var bay = Part(body, "Thruster bay", Cube, sBelly, OnFace(k, 2.75f, 0f, 0.03f, out q), Vector3.zero, new Vector3(1.4f, 0.55f, 0.06f)); bay.transform.localRotation = q;
+                var seam = Part(body, "Bay seam", Cube, sTrim, OnFace(k, 2.75f, 0f, 0.07f, out q), Vector3.zero, new Vector3(0.05f, 0.55f, 0.04f)); seam.transform.localRotation = q;
+                foreach (float sd in new[] { -0.4f, 0.4f })
+                {
+                    var noz = Part(body, "Bay nozzle", shuttleNozzle, sNozzle, OnFace(k, 2.75f, sd, 0.05f, out q), Vector3.zero, Vector3.one * 0.25f);
+                    noz.transform.localRotation = q * Quaternion.Euler(-90f, 0f, 0f);
+                }
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (45f + 90f * i) * Mathf.Deg2Rad;
+                Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                var rcs = Part(body, "RCS quad", Cube, sTrim, d * (HullR(20.6f) * 0.9f + 0.12f) + Vector3.up * 20.6f, Vector3.zero, new Vector3(0.35f, 0.35f, 0.35f));
+                rcs.transform.localRotation = Quaternion.LookRotation(d);
+            }
+
+            // ---- five engine bells under the base
+            Vector3[] bells = { new Vector3(0f, 1.55f, 0f), new Vector3(1.35f, 1.55f, 1.35f), new Vector3(-1.35f, 1.55f, 1.35f), new Vector3(1.35f, 1.55f, -1.35f), new Vector3(-1.35f, 1.55f, -1.35f) };
+            for (int i = 0; i < bells.Length; i++)
+            {
+                float s = i == 0 ? 1.45f : 1.15f;
+                Part(body, "Engine bell", shuttleNozzle, sNozzle, bells[i], Vector3.zero, Vector3.one * s);
+                Part(body, "Bell heat", shuttleDisc, sHeat, bells[i] + Vector3.down * 0.9f * s, new Vector3(180f, 0f, 0f), Vector3.one * 1.25f * s);
+            }
+
+            // ---- antenna on the nose tip
+            Part(body, "Antenna", shuttleCyl, sTrim, new Vector3(0f, 26.2f, 0f), Vector3.zero, new Vector3(0.07f, 0.65f, 0.07f));
+            Part(body, "Antenna tip", Ball, sNavR, new Vector3(0f, 26.9f, 0f), Vector3.zero, Vector3.one * 0.14f);
             foreach (var r in body.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.On;
 
-            // beacon on the spine
             var lampGo = new GameObject("Beacon");
             lampGo.transform.SetParent(tr, false);
-            lampGo.transform.localPosition = new Vector3(0f, BodyY + 2.0f, -1f);
+            lampGo.transform.localPosition = new Vector3(0f, 26.4f, 0f);
             var lamp = lampGo.AddComponent<Light>();
-            lamp.type = LightType.Point; lamp.color = new Color(1f, 0.45f, 0.2f); lamp.range = 12f; lamp.intensity = 2f;
+            lamp.type = LightType.Point; lamp.color = new Color(1f, 0.45f, 0.2f); lamp.range = 14f; lamp.intensity = 2f;
 
-            // ---- exhaust: the holder the controllers scale with thrust; its -Y points backwards
+            // ---- exhaust: the holder the controllers scale with thrust (y only); plumes point down
             var holder = new GameObject("Engine flame");
             holder.transform.SetParent(tr, false);
-            holder.transform.localPosition = new Vector3(0f, nozzles[0].y, -10.35f);
-            holder.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            var inv = Quaternion.Inverse(holder.transform.localRotation);
-            foreach (var n in nozzles)
-                Thruster(holder.transform, inv * new Vector3(n.x, 0f, 0f), inv * Quaternion.LookRotation(Vector3.back), 1f);
-            // belly lift jets: glow discs on the hull, and a faint downward wash while the engines run
-            foreach (var p in new[] { new Vector3(-1.4f, 1.83f, 3.5f), new Vector3(1.4f, 1.83f, 3.5f), new Vector3(-1.4f, 1.83f, -3.8f), new Vector3(1.4f, 1.83f, -3.8f) })
-            {
-                Part(body, "Lift jet", shuttleDisc, sHeat, p, new Vector3(180f, 0f, 0f), Vector3.one * 0.55f);
-                Thruster(holder.transform, inv * (p - holder.transform.localPosition), inv * Quaternion.LookRotation(Vector3.down, Vector3.forward), 0.45f);
-            }
+            holder.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+            for (int i = 0; i < bells.Length; i++)
+                Thruster(holder.transform, new Vector3(bells[i].x, 0f, bells[i].z), Quaternion.LookRotation(Vector3.down, Vector3.forward), i == 0 ? 1.5f : 1.2f);
             flame = holder.transform;
+            holder.SetActive(false);                       // the controllers switch it on with thrust
 
-            // re-entry plasma: a bow shock over the nose (faint)
+            // re-entry plasma: a bow shock over the nose (faint), trailing down the hull
             var flameShader = Shader.Find("Wanderer/Flame");
             if (flameShader != null)
             {
@@ -311,7 +393,7 @@ namespace Wanderer.EditorTools
                     pm.SetColor("_Core", new Color(1.2f, 0.9f, 0.65f)); pm.SetColor("_Outer", new Color(1.2f, 0.35f, 0.1f)); pm.SetColor("_Edge", new Color(1f, 0.5f, 0.2f));
                     ShuttleAsset(pm, "Plasma.mat");
                 }
-                var pgo = Part(tr, "Re-entry plasma", shock, pm, new Vector3(0f, BodyY - 0.3f, 10.8f), new Vector3(90f, 0f, 0f), new Vector3(1.1f, 21f, 0.8f));
+                var pgo = Part(tr, "Re-entry plasma", shock, pm, new Vector3(0f, 26.1f, 0f), Vector3.zero, new Vector3(1.3f, 25f, 1.3f));
                 pgo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
                 pgo.AddComponent<PlasmaShell>();
                 pgo.GetComponent<MeshRenderer>().enabled = false;
@@ -319,9 +401,84 @@ namespace Wanderer.EditorTools
 
             var flGo = new GameObject("Engine light");
             flGo.transform.SetParent(tr, false);
-            flGo.transform.localPosition = new Vector3(0f, BodyY, -12f);
+            flGo.transform.localPosition = new Vector3(0f, 0.4f, 0f);
             fl = flGo.AddComponent<Light>();
-            fl.type = LightType.Point; fl.color = new Color(0.7f, 0.8f, 1f); fl.range = 22f; fl.intensity = 0f; fl.enabled = false;
+            fl.type = LightType.Point; fl.color = new Color(0.7f, 0.8f, 1f); fl.range = 26f; fl.intensity = 0f; fl.enabled = false;
+        }
+
+        /// <summary>
+        /// The Vanguard: a 7.6 m one-seat delta-wing mini-shuttle with three rear thrusters, a single tall fin and
+        /// skid landing gear. Nose along +Z, skids at y = 0. 'exhaust' is scaled with thrust (y only), 'el' is its light.
+        /// </summary>
+        static void VanguardModel(Transform tr, out Transform exhaust, out Light el)
+        {
+            ShuttleParts();
+            var body = new GameObject("Hull").transform;
+            body.SetParent(tr, false);
+            var secs = new[]
+            {
+                new Sec(-3.6f, 0.55f, 0.45f, 0.35f, 1.25f, 3f),
+                new Sec(-3.2f, 0.78f, 0.6f, 0.42f, 1.2f, 3.2f),
+                new Sec(-1.5f, 0.88f, 0.7f, 0.44f, 1.15f, 3.2f),
+                new Sec(0.5f, 0.84f, 0.66f, 0.42f, 1.12f, 3f),
+                new Sec(2.0f, 0.66f, 0.5f, 0.36f, 1.08f, 2.6f),
+                new Sec(3.0f, 0.42f, 0.3f, 0.28f, 1.0f, 2.3f),
+                new Sec(3.7f, 0.15f, 0.1f, 0.1f, 0.95f, 2.1f),
+                new Sec(3.95f, 0.03f, 0.03f, 0.03f, 0.94f, 2f),
+            };
+            var fgo = new GameObject("Fuselage"); fgo.transform.SetParent(body, false);
+            fgo.AddComponent<MeshFilter>().sharedMesh = LoadOr("VanguardBody", () => Loft("VanguardBody", secs, 40, true));
+            fgo.AddComponent<MeshRenderer>().sharedMaterials = new[] { sHull, sBelly };
+            var can = new[]
+            {
+                new Sec(0.5f, 0.12f, 0.06f, 0.03f, 1.76f, 2.4f),
+                new Sec(1.0f, 0.5f, 0.32f, 0.05f, 1.7f, 2.6f),
+                new Sec(1.8f, 0.52f, 0.28f, 0.05f, 1.58f, 2.6f),
+                new Sec(2.45f, 0.24f, 0.1f, 0.03f, 1.42f, 2.2f),
+            };
+            Part(body, "Canopy", LoadOr("VanguardCanopy", () => Loft("VanguardCanopy", can, 28, false)), sGlass, Vector3.zero, Vector3.zero, Vector3.one);
+            var wing = LoadOr("VanguardWing", () => Slab("VanguardWing", -3.3f, 0.6f, -3.5f, -2.6f, 2.6f, 0.22f, 0.06f, 0.1f));
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                Part(body, "Wing", wing, sHull, new Vector3(sx * 0.72f, 0.88f, 0f), Vector3.zero, new Vector3(sx, 1f, 1f));
+                Part(body, "Wing belly", wing, sBelly, new Vector3(sx * 0.72f, 0.84f, 0f), Vector3.zero, new Vector3(sx * 0.98f, 0.6f, 0.98f));
+                Part(body, "Wing stripe", Cube, sAccent, new Vector3(sx * 2.1f, 1.0f, -2.4f), new Vector3(0f, sx * -16f, 0f), new Vector3(0.12f, 0.02f, 1.3f));
+                Part(body, "Nav light", Ball, sx < 0 ? sNavR : sNavG, new Vector3(sx * 3.32f, 0.98f, -3.05f), Vector3.zero, Vector3.one * 0.1f);
+                Part(body, "Side stripe", Cube, sAccent, new Vector3(sx * 0.86f, 1.2f, -0.6f), new Vector3(0f, 0f, sx * -6f), new Vector3(0.02f, 0.08f, 3.2f));
+            }
+            var fin = LoadOr("VanguardFin", () => Slab("VanguardFin", -3.4f, -1.5f, -3.75f, -3.0f, 1.6f, 0.18f, 0.06f, 0f));
+            Part(body, "Tail fin", fin, sHull, new Vector3(0f, 1.72f, 0f), new Vector3(0f, 0f, 90f), Vector3.one);
+            Part(body, "Fin light", Ball, sNav, new Vector3(0f, 3.34f, -3.45f), Vector3.zero, Vector3.one * 0.08f);
+            // three thrusters in the tail
+            Vector3[] noz = { new Vector3(-0.36f, 1.38f, -3.62f), new Vector3(0.36f, 1.38f, -3.62f), new Vector3(0f, 0.98f, -3.62f) };
+            foreach (var n in noz)
+            {
+                Part(body, "Nozzle", shuttleNozzle, sNozzle, n, new Vector3(-90f, 0f, 0f), Vector3.one * 0.5f);
+                Part(body, "Nozzle heat", shuttleDisc, sHeat, n + Vector3.back * 0.47f, new Vector3(-90f, 0f, 0f), Vector3.one * 0.5f);
+            }
+            // skid landing gear
+            void Skid(Vector3 top, Vector3 foot, float len)
+            {
+                Strut(body, "Gear strut", shuttleCyl, sTrim, top, foot + Vector3.up * 0.06f, 0.1f);
+                Part(body, "Skid", Cube, sTrim, new Vector3(foot.x, 0.04f, foot.z), Vector3.zero, new Vector3(0.12f, 0.07f, len));
+            }
+            Skid(new Vector3(0f, 0.75f, 2.1f), new Vector3(0f, 0f, 2.3f), 0.7f);
+            Skid(new Vector3(-0.5f, 0.75f, -1.4f), new Vector3(-0.95f, 0f, -1.6f), 1.5f);
+            Skid(new Vector3(0.5f, 0.75f, -1.4f), new Vector3(0.95f, 0f, -1.6f), 1.5f);
+            Part(body, "Hatch seam", Cube, sTrim, new Vector3(0f, 1.82f, -0.5f), Vector3.zero, new Vector3(0.7f, 0.02f, 0.9f));
+            foreach (var r in body.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.On;
+
+            var holder = new GameObject("Exhaust");
+            holder.transform.SetParent(tr, false);
+            holder.transform.localPosition = new Vector3(0f, 1.2f, -4.1f);
+            holder.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var inv = Quaternion.Inverse(holder.transform.localRotation);
+            foreach (var n in noz)
+                Thruster(holder.transform, inv * new Vector3(n.x, n.y - 1.2f, 0f), inv * Quaternion.LookRotation(Vector3.back), 0.45f);
+            exhaust = holder.transform;
+            holder.SetActive(false);
+            var lg = new GameObject("Exhaust light"); lg.transform.SetParent(tr, false); lg.transform.localPosition = new Vector3(0f, 1.2f, -5f);
+            el = lg.AddComponent<Light>(); el.type = LightType.Point; el.color = new Color(0.7f, 0.8f, 1f); el.range = 10f; el.intensity = 0f;
         }
 
         static Material plumeMat;

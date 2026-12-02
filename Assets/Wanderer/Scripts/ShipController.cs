@@ -201,7 +201,7 @@ namespace Wanderer
         {
             flying = false;
             Vector3 side = Quaternion.Euler(0f, camYaw - 90f, 0f) * Vector3.forward;
-            Vector3 p = transform.position + side * 8.5f;
+            Vector3 p = transform.position + side * 11.5f;
             p.y = Ground(p) + 0.2f;
             var cc = pilot.GetComponent<CharacterController>();
             pilot.gameObject.SetActive(true);
@@ -215,7 +215,7 @@ namespace Wanderer
             flying = false;
             SetEngine(0f);
             Vector3 side = Quaternion.Euler(0f, camYaw, 0f) * Vector3.right;
-            Vector3 p = transform.position + side * 8.5f;
+            Vector3 p = transform.position + side * 11.5f;
             p.y = Ground(p) + 0.2f;
             pilot.transform.position = p;
             if (shipCamera != null) shipCamera.gameObject.SetActive(false);

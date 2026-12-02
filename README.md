@@ -2,7 +2,7 @@
 
 A space survival game made in Unity 6 (URP). It is a remake of the original Python/Ursina "Wanderer".
 
-You crash on Kepler-Ash. To survive, you collect scrap and repair your ship. Then you fly between six worlds, land by flying straight into their atmospheres, and explore caves, forests, natural arches, crystal fields, geysers and crash sites. Scratched stones with odd messages are hidden in caves, on summits and at the far corners of each map. Out in space you can dock at derelict stations, weave through an asteroid belt and fall into black holes that lead to unknown star systems.
+You crash on Kepler-Ash. To survive, you collect scrap and repair your ship, Explorer-01: a tall hexagonal lander that takes off on its tail. Its hangar carries the Vanguard, a small delta-wing shuttle you can launch to fly around a planet. Then you fly between six worlds, land by flying straight into their atmospheres, and explore caves, forests, natural arches, crystal fields, geysers and crash sites. Scratched stones with odd messages are hidden in caves, on summits and at the far corners of each map. Out in space you can dock at derelict stations, weave through an asteroid belt and fall into black holes that lead to unknown star systems.
 
 ## Worlds
 Kepler-Ash, Verdis, Cinder, Glacia, Umbra, and Earth.
@@ -14,7 +14,7 @@ Kepler-Ash, Verdis, Cinder, Glacia, Umbra, and Earth.
 | Shift | Sprint; ship boost |
 | Space | Jump, or jetpack if owned; ship: climb |
 | Ctrl / C | Ship: descend |
-| E | Use: board ship, dock, pick up |
+| E | Use: board ship, pick up, launch / fly / dock the Vanguard |
 | F / left click | Helmet lamp |
 | N (hold) | Fast-forward the day |
 | 1–4 | Take items from the locker |
@@ -22,7 +22,8 @@ Kepler-Ash, Verdis, Cinder, Glacia, Umbra, and Earth.
 | M | Map of the world (you in yellow, your ship in cyan) |
 | U | Upgrades |
 | T / B | Ship: main thrusters / power thrusters on-off |
-| V | Ship: cockpit or chase view |
+| V | Ship or Vanguard: cockpit or chase view |
+| W / S, A / D | Vanguard: speed up / slow down, turn |
 | Esc | Pause menu: save, upgrades, settings |
 | F1 | Admin panel |
 
