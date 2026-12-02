@@ -183,14 +183,14 @@ namespace Wanderer.EditorTools
         {
             skyHorizon = Hsv(205, 0.42f, 0.92f), skyZenith = Hsv(214, 0.65f, 0.98f), skyBelow = Hsv(120, 0.2f, 0.55f),
             id = "Earth", scene = "Earth", name = "Earth", seed = 9, noise = 911.3f, half = 5400f, earth = true,
-            style = "rolling", peakKind = "alpine", peakInner = 2, peakRing = 5, hmin = 14, hmax = 30, craterN = 100, pitN = 60, craterK = 0.5f, chainK = 150f,
+            style = "rolling", peakKind = "alpine", peakInner = 2, peakRing = 5, hmin = 14, hmax = 30, craterN = 0, pitN = 60, craterK = 0f, chainK = 260f,
             ocean = true, polar = true,
             skyTint = new Color(0.4f, 0.56f, 0.8f), skyGround = new Color(0.5f, 0.6f, 0.55f),
             sunColor = new Color(1f, 0.96f, 0.88f), fogColor = new Color(0.7f, 0.8f, 0.9f), sunIntensity = 2.0f, fogDensity = 0.0006f,
             layerTex = new[] { "grass.jpg", "soil.jpg", "tex_cliff.png", "tex_snow.png" },
             layerTile = new[] { 5f, 7f, 12f, 9f },
             layerTint = new[] { new Color(0.76f, 0.88f, 0.7f), new Color(0.85f, 0.85f, 0.8f), new Color(0.85f, 0.85f, 0.82f), Color.white },
-            layerSmooth = new[] { 0.12f, 0.08f, 0.15f, 0.25f }, extraMode = "snow", snowH = 95f, altK = 0.18f,
+            layerSmooth = new[] { 0.12f, 0.08f, 0.15f, 0.25f }, extraMode = "snow", snowH = 150f, altK = 0.18f,
             cliffTex = "tex_cliff.png", rockTex = "tex_cliff.png", caveTex = "tex_cliff.png", farTex = "grass.jpg",
             rockColor = new Color(0.78f, 0.78f, 0.76f), caveColor = new Color(0.85f, 0.85f, 0.82f),
             crystalColor = new Color(0.7f, 0.9f, 1f), crystalGlow = new Color(0.3f, 0.5f, 0.7f),
@@ -421,6 +421,7 @@ namespace Wanderer.EditorTools
                     break;
                 }
             }
+            v += Roughness(x, z);
             v += PeakField(x, z);
             v += CraterField(x, z) * P.craterK;
 
@@ -435,11 +436,34 @@ namespace Wanderer.EditorTools
                 if (P.style == "craters" || P.style == "canyons") mass = Terrace(mass, P.style == "craters" ? 7f : 9f, 0.65f);
                 v += mass;
             }
+            if (P.id == "Earth")                                          // an alpine valley: meadows in the middle, a ring of snowy peaks
+            {
+                float r = Mathf.Sqrt(x * x + z * z);
+                float ring = Smooth(1300f, 3600f, r);
+                float wxa = x + 300f * FbmN(x * 0.0009f + 7f, z * 0.0009f, 2), wza = z + 300f * FbmN(x * 0.0009f, z * 0.0009f - 3f, 2);
+                float jag = RidgedN(wxa * 0.0019f + 1.3f, wza * 0.0019f, 6, 2.2f);
+                v += ring * (120f + 330f * Mathf.Pow(jag, 1.5f));
+            }
             v += 0.35f * Nn(x * 0.21f, z * 0.21f);                     // fine bumps
             v += Ocean(x, z);
 
             float flat = Smooth(45f, 110f, Mathf.Sqrt(x * x + z * z)); // the landing site stays flat
             return v * flat + EdgeWall(x, z);
+        }
+
+        /// <summary>
+        /// Broken, rocky ground: ridges, knolls and lumps tens of metres across. Calm flat stretches are left here
+        /// and there (about a third of the land) so there are places to land and walk easily.
+        /// </summary>
+        static float Roughness(float x, float z)
+        {
+            float k = P.id == "KeplerAsh" ? 1.0f : P.id == "Cinder" ? 1.25f : P.id == "Umbra" ? 1.1f : P.id == "Glacia" ? 0.7f : P.id == "Verdis" ? 0.75f : 0.6f;
+            float flatZone = Smooth(0f, 0.3f, FbmM(x * 0.0014f + 21f, z * 0.0014f - 13f, 3));
+            float rough = 1f - flatZone * 0.92f;
+            float rr = RidgedN(x * 0.011f + 3f, z * 0.011f - 5f, 4, 1.8f);
+            float bumps = FbmN(x * 0.04f + 7f, z * 0.04f, 3);
+            float knobs = Mathf.Max(0f, FbmN(x * 0.022f - 3f, z * 0.022f + 8f, 3) - 0.15f) * 14f;
+            return k * rough * (10f * (rr - 0.45f) + 2.6f * bumps + knobs);
         }
 
         static float LavaChannel(float x, float z) => Mathf.Abs(FbmM(x * 0.004f + 2f, z * 0.004f - 3f, 3));

@@ -17,7 +17,11 @@ namespace Wanderer
             if (a == null || !a.isActiveAndEnabled || GameMenu.Blocked) return;
             Vector3 d = a.transform.position - transform.position;
             bool near = d.sqrMagnitude < radius * radius;
-            if (near) Hud.Prompt("“" + text + "”");
+            if (near)
+            {
+                Hud.Prompt("“" + text + "”");
+                GameState.taken.Add("note:" + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + ":" + Mathf.RoundToInt(transform.position.x) + "," + Mathf.RoundToInt(transform.position.z));
+            }
             seen = Mathf.MoveTowards(seen, near ? 1f : 0f, Time.deltaTime * 2f);
             if (glyph != null)
             {

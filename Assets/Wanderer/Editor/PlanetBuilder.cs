@@ -20,7 +20,7 @@ namespace Wanderer.EditorTools
         static string ScenePath => Root + "/Scenes/" + P.scene + ".unity";
 
         static float Size => P.half * 2f;  // terrain width / length (m): 7.2 km, Earth 10.8 km
-        const float MaxH = 640f;         // terrain height range (m)
+        const float MaxH = 900f;         // terrain height range (m)
         const float BaseOff = 120f;      // how far below 0 the terrain can go (oceans, sinkholes)
         const int Res = 2049;            // heightmap resolution
         const int SplatRes = 2048;
@@ -85,6 +85,7 @@ var astronaut = BuildPlayer(terrain); Mark("done BuildPlayer");
             EditorUtility.DisplayProgressBar("Wanderer", "Post-processing", 0.95f);
 BuildFarGround(); Mark("done BuildFarGround");
             BuildWorldInfo(); Mark("done BuildWorldInfo");
+            new GameObject("Missions").AddComponent<Missions>();
             BuildVolume(); Mark("done BuildVolume");
             BuildDayNight(sun); Mark("done BuildDayNight");
 
@@ -390,24 +391,79 @@ BuildFarGround(); Mark("done BuildFarGround");
             return false;
         }
 
+        /// <summary>
+        /// Rocks everywhere: lone stones and boulders all over the map, boulder fields piled on slopes and below
+        /// cliffs, and big weathered outcrops (stacks of huge, tilted, half-buried blocks) to climb on.
+        /// </summary>
         static void ScatterRocks(Terrain t)
         {
             EnsureRocks();
             var parent = new GameObject("Rocks").transform;
-            int placed = 0;
             Mark("rocks start");
-            for (int i = 0; i < 2200 && placed < 520; i++)
+            float R() => (float)rng.NextDouble();
+            float span = Size * 0.9f;
+            bool Ok(float x, float z, float clear)
             {
-                float x = (float)(rng.NextDouble() - 0.5) * Size * 0.88f;
-                float z = (float)(rng.NextDouble() - 0.5) * Size * 0.88f;
-                float r = Mathf.Sqrt(x * x + z * z);
-                if (r < 22f || NearCaveMouth(x, z, 6f)) continue;
-                // more rocks near the landing site, fewer far out
-                if (rng.NextDouble() > Mathf.Lerp(1f, 0.25f, Mathf.Clamp01(r / 900f))) continue;
-                float big = (float)rng.NextDouble();
-                float s = big < 0.85f ? Mathf.Lerp(0.3f, 1.4f, (float)rng.NextDouble()) : Mathf.Lerp(2f, 6f, (float)rng.NextDouble());
-                PlaceRock(parent, new Vector3(x, GroundY(t, x, z) + s * 0.15f, z), s, s > 0.9f);
-                placed++;
+                if (x * x + z * z < clear * clear || NearCaveMouth(x, z, 8f)) return false;
+                if (P.ocean && GroundY(t, x, z) < P.seaLevel + 0.5f) return false;
+                return true;
+            }
+            float Steep(float x, float z) => t.terrainData.GetSteepness(x / Size + 0.5f, z / Size + 0.5f);
+            GameObject Put(float x, float z, float s, float sink, float tilt)
+            {
+                var go = PlaceRock(parent, new Vector3(x, GroundY(t, x, z) - s * sink, z), s, s > 0.9f);
+                go.transform.rotation = Quaternion.Euler(R() * tilt - tilt * 0.5f, R() * 360f, R() * tilt - tilt * 0.5f);
+                return go;
+            }
+
+            // lone stones and boulders
+            int lone = Mathf.RoundToInt(1500 * (Size / 7200f));
+            for (int i = 0, n = 0; i < lone * 3 && n < lone; i++)
+            {
+                float x = (R() - 0.5f) * span, z = (R() - 0.5f) * span;
+                if (!Ok(x, z, 40f)) continue;
+                float k = R();
+                float s = k < 0.6f ? Mathf.Lerp(0.5f, 2f, R()) : k < 0.9f ? Mathf.Lerp(2f, 5f, R()) : Mathf.Lerp(5f, 12f, R());
+                Put(x, z, s, 0.2f, 20f); n++;
+            }
+            // boulder fields: on slopes and below cliffs
+            int fields = Mathf.RoundToInt(70 * (Size / 7200f));
+            for (int f = 0, n = 0; f < fields * 6 && n < fields; f++)
+            {
+                float cx = (R() - 0.5f) * span, cz = (R() - 0.5f) * span;
+                if (!Ok(cx, cz, 120f)) continue;
+                if (Steep(cx, cz) < 8f && R() < 0.7f) continue;          // mostly where the ground tilts
+                int count = 10 + rng.Next(14);
+                for (int k = 0; k < count; k++)
+                {
+                    float a = R() * Mathf.PI * 2f, d = Mathf.Sqrt(R()) * 28f;
+                    float x = cx + Mathf.Cos(a) * d, z = cz + Mathf.Sin(a) * d;
+                    if (!Ok(x, z, 60f)) continue;
+                    Put(x, z, Mathf.Lerp(1.2f, 7f, R() * R()), 0.25f, 35f);
+                }
+                n++;
+            }
+            // outcrops: stacks of huge tilted blocks
+            int crops = Mathf.RoundToInt(45 * (Size / 7200f));
+            for (int c = 0, n = 0; c < crops * 6 && n < crops; c++)
+            {
+                float cx = (R() - 0.5f) * span, cz = (R() - 0.5f) * span;
+                if (!Ok(cx, cz, 180f)) continue;
+                float big = Mathf.Lerp(7f, 16f, R());
+                int blocks = 3 + rng.Next(4);
+                for (int k = 0; k < blocks; k++)
+                {
+                    float a = R() * Mathf.PI * 2f, d = R() * big * 0.7f;
+                    float x = cx + Mathf.Cos(a) * d, z = cz + Mathf.Sin(a) * d;
+                    var go = Put(x, z, big * Mathf.Lerp(0.55f, 1f, R()), 0.3f, 50f);
+                    go.transform.localScale = Vector3.Scale(go.transform.localScale, new Vector3(1f, Mathf.Lerp(0.9f, 1.8f, R()), 1f));
+                }
+                for (int k = 0; k < 8; k++)                                   // rubble round its foot
+                {
+                    float a = R() * Mathf.PI * 2f, d = big * Mathf.Lerp(0.8f, 1.6f, R());
+                    Put(cx + Mathf.Cos(a) * d, cz + Mathf.Sin(a) * d, Mathf.Lerp(0.6f, 2.5f, R()), 0.2f, 30f);
+                }
+                n++;
             }
         }
 
@@ -533,6 +589,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             const float reach = 46000f, Rp = 30000f;
             float half = Size * 0.5f;
             var v = new List<Vector3>(A * Rn); var uv = new List<Vector2>(A * Rn); var tri = new List<int>();
+            var raw = new List<float>(A * Rn);
             float avg = 0f;
             var edge = new float[A];
             for (int j = 0; j < A; j++)
@@ -556,7 +613,11 @@ BuildFarGround(); Mark("done BuildFarGround");
                     float r = rE + d, x = c * r, z = s * r;
                     float w = Smooth(0f, 1800f, d);
                     float hills = baseLevel + amp * (Fbm(x * 0.00042f + 3.1f, z * 0.00042f - 7.7f, 5) + 0.35f * Ridged(x * 0.0011f, z * 0.0011f, 3, 2f));
-                    float y = Mathf.Lerp(edge[j], hills, w) - d * d / (2f * Rp);
+                    if (P.id == "Earth")                       // jagged snowy ranges beyond the valley
+                        hills = baseLevel + 120f + 950f * Mathf.Pow(Ridged(x * 0.00055f + 2f, z * 0.00055f, 6, 2.2f), 1.6f) * Smooth(0f, 3000f, d) + 80f * Fbm(x * 0.002f, z * 0.002f, 3);
+                    float hy = Mathf.Lerp(edge[j], hills, w);
+                    raw.Add(hy - baseLevel);
+                    float y = hy - d * d / (2f * Rp);
                     v.Add(new Vector3(x, y, z));
                     uv.Add(new Vector2(x / 60f, z / 60f));
                 }
@@ -573,12 +634,24 @@ BuildFarGround(); Mark("done BuildFarGround");
             var m = new Mesh { name = "FarGround", indexFormat = IndexFormat.UInt32 };
             m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateNormals();
             if (m.normals[Rn / 2].y < 0f) { tri.Reverse(); m.SetTriangles(tri, 0); m.RecalculateNormals(); }
+            // high ground gets its own material: snow on Earth and Glacia, bare rock elsewhere
+            float snowLine = P.id == "Earth" ? 420f : 260f;
+            var low = new List<int>(); var high = new List<int>();
+            for (int i = 0; i < tri.Count; i += 3)
+            {
+                float hh = (raw[tri[i]] + raw[tri[i + 1]] + raw[tri[i + 2]]) / 3f + 40f * Mathf.PerlinNoise(v[tri[i]].x * 0.003f, v[tri[i]].z * 0.003f);
+                (hh > snowLine ? high : low).AddRange(new[] { tri[i], tri[i + 1], tri[i + 2] });
+            }
+            m.subMeshCount = 2; m.SetTriangles(low, 0); m.SetTriangles(high, 1);
             m.RecalculateBounds();
             var mat = Lit("FarGround", P.farColor, 0.05f, AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/" + P.farTex), Vector2.one);
+            bool snowy = P.id == "Earth" || P.id == "Glacia";
+            var hiMat = Lit("FarGroundHigh", snowy ? new Color(0.93f, 0.95f, 1f) : P.rockColor * 0.8f, snowy ? 0.35f : 0.1f,
+                            AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/" + (snowy ? "tex_snow.png" : P.rockTex)), Vector2.one);
             var go = new GameObject("Far ground");
             go.AddComponent<MeshFilter>().sharedMesh = Save(m, Gen + "/FarGround.asset");
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
+            mr.sharedMaterials = new[] { mat, hiMat };
             mr.shadowCastingMode = ShadowCastingMode.Off;
             go.isStatic = true;
         }

@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Wanderer
 {
     /// <summary>
-    /// Flying in space. W = thrust, Shift = boost, S = brake, mouse = steer, A/D = roll, scroll = camera distance.
+    /// Flying in space. W = thrust, Shift = boost, S = brake, mouse = steer, scroll = camera distance.
     /// Planets pull gently. Diving into an atmosphere makes the ship burn up through it: plasma, shaking, roar,
     /// drag. Deep enough in, the surface takes over without a pause and you keep flying down to it.
     /// </summary>
@@ -74,7 +74,7 @@ namespace Wanderer
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !locked) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
 
             // steering
-            float roll = (kb.aKey.isPressed ? 1f : 0f) - (kb.dKey.isPressed ? 1f : 0f);
+            float roll = 0f;                                          // no A / D: the mouse does all the steering
             if (mouse != null && locked)
             {
                 Vector2 d = mouse.delta.ReadValue() * turn * Settings.Sens;

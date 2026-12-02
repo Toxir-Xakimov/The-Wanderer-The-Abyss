@@ -198,22 +198,21 @@ namespace Wanderer.EditorTools
         }
 
         // ------------------------------------------------------------------ where the forests grow
-        /// <summary>Earth: 11 broadleaf + 6 pine forests, 320-650 m across (main.py build_surface).</summary>
+        /// <summary>Earth: 5 broadleaf + 15 pine forests, 320-650 m across, up onto the lower mountain slopes.</summary>
         static void PlanForests()
         {
             forestPlan = new List<Vector4>();
             if (!P.earth) return;
             float HALF = P.half;
-            for (int f = 0; f < 17; f++)
+            for (int f = 0; f < 20; f++)
             {
-                bool pine = f >= 11;
+                bool pine = f >= 5;                                                          // mostly dark pine forest, alpine style
                 float fr = Mathf.Lerp(320f, 650f, (float)rng.NextDouble());
                 float fx = 0f, fz = 0f;
                 for (int t = 0; t < 80; t++)
                 {
                     float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = Mathf.Lerp(110f, HALF - 130f, (float)rng.NextDouble());
                     fx = Mathf.Cos(a) * r; fz = Mathf.Sin(a) * r;
-                    if (pine && !(fz > -HALF * 0.42f && fz < -HALF * 0.05f)) continue;      // the pines grow towards the cold south
                     if (Mathf.Sqrt(fx * fx + fz * fz) < fr + 260f) continue;                   // a clearing around the landing site
                     if (ShoreDist(fx, fz) > -fr * 0.3f) continue;                               // not out in the ocean
                     bool clear = true;

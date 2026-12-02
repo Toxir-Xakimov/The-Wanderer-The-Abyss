@@ -5,8 +5,8 @@ namespace Wanderer
 {
     /// <summary>
     /// The Vanguard, Explorer-01's little shuttle (launched from the hangar). It flies anywhere over the planet but
-    /// can't leave it. SPACE climbs, CTRL / C sinks, W/S speed up and slow down (or back up), A/D turn, SHIFT boost,
-    /// mouse looks around, V = cockpit view. Land and press E to climb out, or fly back to Explorer-01 and press E
+    /// can't leave it. Hold W to fly where the camera looks (the mouse steers, no A / S / D), SHIFT boost,
+    /// SPACE climbs, CTRL / C sinks, V = cockpit view. Land and press E to climb out, or fly back to Explorer-01 and press E
     /// to dock it in the hangar.
     /// </summary>
     public class RoverController : MonoBehaviour
@@ -149,37 +149,46 @@ namespace Wanderer
             {
                 Vector2 m = mouse.delta.ReadValue() * 0.12f * Settings.Sens;
                 if (cockpitView) { lookYaw = Mathf.Clamp(lookYaw + m.x, -120f, 120f); lookPitch = Mathf.Clamp(lookPitch - m.y, -60f, 50f); }
-                else { camYaw += m.x; camPitch = Mathf.Clamp(camPitch - m.y, -10f, 75f); }
+                else { camYaw += m.x; camPitch = Mathf.Clamp(camPitch - m.y, -55f, 75f); }
                 float sc = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(sc) > 0.01f) camDist = Mathf.Clamp(camDist * (sc > 0 ? 0.9f : 1.1f), 8f, 40f);
             }
 
             float up = kb.spaceKey.isPressed ? 1f : 0f;
             float down = (kb.leftCtrlKey.isPressed || kb.cKey.isPressed) ? 1f : 0f;
-            float throttle = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
-            float turn = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
+            float throttle = kb.wKey.isPressed ? 1f : 0f;
             bool boosting = kb.leftShiftKey.isPressed && throttle > 0f;
+            float aimYaw = cockpitView ? heading + lookYaw : camYaw;
+            float aimPitch = cockpitView ? lookPitch : camPitch - 12f;
+            Vector3 aim = Quaternion.Euler(Mathf.Clamp(aimPitch, -70f, 70f), aimYaw, 0f) * Vector3.forward;
+            float turn = throttle > 0f ? Mathf.Clamp(Mathf.DeltaAngle(heading, aimYaw) / 25f, -1f, 1f) : 0f;   // for the bank
 
             // on the ground it only wakes up to climb (it can still turn on the spot)
             if (landed)
             {
                 speed = 0f;
-                if (up > 0f) { landed = false; vy = 3f; }
+                if (up > 0f || throttle > 0f && aim.y > 0.05f) { landed = false; vy = 3f; }
                 else
                 {
-                    heading += turn * 40f * dt;
                     transform.SetPositionAndRotation(new Vector3(pos.x, floor, pos.z), Quaternion.Euler(0f, heading, 0f));
-                    SetThrust(Mathf.Abs(turn) * 0.2f);
+                    SetThrust(0f);
                     return;
                 }
             }
 
             // speed, turning, climbing
-            float target = throttle > 0f ? (boosting ? boost : cruise) * throttle : throttle < 0f ? -reverse : 0f;
+            float target = throttle > 0f ? (boosting ? boost : cruise) : 0f;
             float rate = throttle == 0f ? 10f : boosting ? 22f : 14f;
             speed = Mathf.MoveTowards(speed, target, rate * dt);
-            heading += turn * turnRate * dt * Mathf.Lerp(1f, 0.6f, Mathf.Abs(speed) / boost);
-            float vyWant = up * climb - down * sink;
+            if (throttle > 0f)
+            {
+                float before = heading;
+                heading = Mathf.MoveTowardsAngle(heading, aimYaw, turnRate * dt);          // the nose follows the camera
+                if (cockpitView) lookYaw -= Mathf.DeltaAngle(before, heading);              // the view stays put while the nose swings
+            }
+            float flat = new Vector2(aim.x, aim.z).magnitude;
+            float vyWant = up * climb - down * sink + (throttle > 0f ? speed * aim.y / Mathf.Max(0.3f, flat) * 0.8f : 0f);
+            vyWant = Mathf.Clamp(vyWant, -40f, 40f);
             if (alt > maxAgl && vyWant > 0f) vyWant = 0f;
             vy = Mathf.MoveTowards(vy, vyWant, 22f * dt);
 
@@ -252,7 +261,6 @@ namespace Wanderer
             }
             else
             {
-                camYaw = Mathf.LerpAngle(camYaw, heading, Mathf.Abs(speed) > 3f ? Time.deltaTime * 1.6f : 0f);
                 Vector3 centre = transform.position + Vector3.up * 1.4f;
                 Vector3 want = centre + Quaternion.Euler(camPitch, camYaw, 0f) * new Vector3(0f, 0f, -camDist);
                 float g = Ground(want) + 1.2f;

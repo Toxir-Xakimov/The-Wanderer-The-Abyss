@@ -39,6 +39,8 @@ namespace Wanderer
         public static int slot;
         public static int system;                // 0 = home; the black holes lead to systems 1, 2, 3 and back
         public static System.Collections.Generic.HashSet<string> upgrades = new System.Collections.Generic.HashSet<string>();
+        public static System.Collections.Generic.HashSet<string> missions = new System.Collections.Generic.HashSet<string>();     // "World:index" done
+        public static System.Collections.Generic.Dictionary<string, int> counts = new System.Collections.Generic.Dictionary<string, int>();   // "World:kind" collected
 
         /// <summary>A fresh journey: crashed on Kepler-Ash with nothing.</summary>
         public static void ResetAll()
@@ -48,6 +50,8 @@ namespace Wanderer
             coil = coilInstalled = repaired = false;
             taken = new System.Collections.Generic.HashSet<string>();
             upgrades = new System.Collections.Generic.HashSet<string>();
+            missions = new System.Collections.Generic.HashSet<string>();
+            counts = new System.Collections.Generic.Dictionary<string, int>();
             locker = new[] { 3, 2, 2, 2 };
             lockerRestock = 0f; timeOfDay = -1f; slot = 0;
             arriving = leaving = false; deathCause = null; system = 0;

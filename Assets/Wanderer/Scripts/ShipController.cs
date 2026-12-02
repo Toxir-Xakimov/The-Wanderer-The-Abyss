@@ -5,7 +5,7 @@ namespace Wanderer
 {
     /// <summary>
     /// The lander. Walk up to it and press E to climb in.
-    /// Space = thrust up, Ctrl = descend, WASD = move (relative to the camera), Shift = boost, mouse = look,
+    /// Hold W to fly where the camera looks (mouse steers), Space = straight up, Ctrl = descend, Shift = boost,
     /// scroll = camera distance. It takes off standing on its tail and tips over into nose-first flight as it
     /// picks up speed; near the ground at low speed it stands back up and settles softly on its legs.
     /// Press E again once it has landed to climb out.
@@ -235,7 +235,7 @@ namespace Wanderer
             {
                 Vector2 d = mouse.delta.ReadValue() * 0.12f * Settings.Sens;
                 camYaw += d.x;
-                camPitch = Mathf.Clamp(camPitch - d.y, -15f, 75f);
+                camPitch = Mathf.Clamp(camPitch - d.y, -50f, 80f);
                 float sc = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(sc) > 0.01f) camDist = Mathf.Clamp(camDist * (sc > 0 ? 0.9f : 1.1f), 14f, 90f);
             }
@@ -248,14 +248,11 @@ namespace Wanderer
             bool engines = mainThrusters && GameState.fuel > 0f;
             float up = kb.spaceKey.isPressed && engines ? 1f : 0f;
             float down = (kb.leftCtrlKey.isPressed || kb.cKey.isPressed) ? 1f : 0f;
-            Vector2 move = Vector2.zero;
-            if (kb.wKey.isPressed) move.y += 1;
-            if (kb.sKey.isPressed) move.y -= 1;
-            if (kb.dKey.isPressed) move.x += 1;
-            if (kb.aKey.isPressed) move.x -= 1;
-            move = Vector2.ClampMagnitude(move, 1f);
-            bool boost = kb.leftShiftKey.isPressed;
-            if (!engines) { move = Vector2.zero; boost = false; }
+            // hold W to fly where the camera looks (the mouse steers); no A / S / D
+            float w = kb.wKey.isPressed && engines ? 1f : 0f;
+            Vector3 aim = Quaternion.Euler(Mathf.Clamp(camPitch - 14f, -70f, 70f), camYaw, 0f) * Vector3.forward;
+            Vector2 move = new Vector2(0f, w);
+            bool boost = kb.leftShiftKey.isPressed && w > 0f;
             float pw = powerThrusters ? 1.45f : 1f;
 
             float ground = Mathf.Max(Ground(transform.position), Ground(transform.position + transform.up * 14f));
@@ -264,7 +261,7 @@ namespace Wanderer
             // still sitting on the pad: only lift-off wakes it up
             if (landed)
             {
-                if (up <= 0f) { spool = 0f; SetEngine(0f); return; }
+                if (up <= 0f && !(w > 0f && aim.y > 0.1f)) { spool = 0f; SetEngine(0f); return; }   // Space, or W with the camera aimed up
                 spool += dt;
                 float k = Mathf.Clamp01(spool / 1.1f);
                 SetEngine(0.25f + 0.75f * k);
@@ -284,11 +281,11 @@ namespace Wanderer
             if (up > 0f) ay = liftAccel * (powerThrusters ? 1.35f : 1f) - gravity;
             else if (down > 0f) ay = -gravity * 1.2f;
             else if (!engines) ay = -gravity;                         // engines off or no fuel: it falls
+            else if (w > 0f) ay = aim.y * (boost ? boostAccel : moveAccel) * (powerThrusters ? 1.45f : 1f) - vel.y * 0.25f;   // climbs or dives with the camera
             else ay = -vel.y * 2.2f;                                  // hover
 
-            // horizontal, relative to where the camera looks
-            Quaternion yawRot = Quaternion.Euler(0f, camYaw, 0f);
-            Vector3 wish = yawRot * new Vector3(move.x, 0f, move.y);
+            // horizontal: along where the camera looks
+            Vector3 wish = new Vector3(aim.x, 0f, aim.z) * w;
             float accel = (boost ? boostAccel : moveAccel) * pw;
             Vector3 hv = new Vector3(vel.x, 0f, vel.z);
             hv += wish * accel * dt;

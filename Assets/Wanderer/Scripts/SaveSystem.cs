@@ -29,6 +29,8 @@ namespace Wanderer
             public bool coil, coilInstalled, repaired;
             public List<string> taken = new List<string>();
             public List<string> upgrades = new List<string>();
+            public List<string> missions = new List<string>();
+            public List<string> counts = new List<string>();      // "World:kind=n"
             public int[] locker;
         }
 
@@ -94,8 +96,10 @@ namespace Wanderer
                 scrap = GameState.scrap, fuelCrystals = GameState.fuelCrystals, salvage = GameState.salvage,
                 coil = GameState.coil, coilInstalled = GameState.coilInstalled, repaired = GameState.repaired,
                 taken = new List<string>(GameState.taken), upgrades = new List<string>(GameState.upgrades),
+                missions = new List<string>(GameState.missions),
                 locker = (int[])GameState.locker.Clone(),
             };
+            foreach (var kv in GameState.counts) d.counts.Add(kv.Key + "=" + kv.Value);
             var space = UnityEngine.Object.FindFirstObjectByType<SpaceFlight>();
             if (space != null)
             {
@@ -133,6 +137,13 @@ namespace Wanderer
             GameState.coil = d.coil; GameState.coilInstalled = d.coilInstalled; GameState.repaired = d.repaired;
             GameState.taken = new HashSet<string>(d.taken);
             GameState.upgrades = new HashSet<string>(d.upgrades);
+            if (d.missions != null) GameState.missions = new HashSet<string>(d.missions);
+            if (d.counts != null)
+                foreach (var c in d.counts)
+                {
+                    int eq = c.LastIndexOf('=');
+                    if (eq > 0 && int.TryParse(c.Substring(eq + 1), out int n)) GameState.counts[c.Substring(0, eq)] = n;
+                }
             if (d.locker != null && d.locker.Length == 4) GameState.locker = d.locker;
             pending = d;
             SceneManager.sceneLoaded -= Place;

@@ -27,7 +27,7 @@ namespace Wanderer
             }
         }
 
-        Text prompt, flash;
+        Text prompt, flash, mission;
         float flashT;
         Image fade;
         string want;
@@ -69,6 +69,18 @@ namespace Wanderer
             flash.fontSize = 20;
             flash.color = new Color(1f, 0.85f, 0.45f, 0.9f);
 
+            var mgo = Instantiate(pgo, cgo.transform);
+            mgo.name = "Mission";
+            var mrt = mgo.GetComponent<RectTransform>();
+            mrt.anchorMin = mrt.anchorMax = mrt.pivot = new Vector2(0f, 1f);
+            mrt.anchoredPosition = new Vector2(28f, -22f);
+            mrt.sizeDelta = new Vector2(1300, 40);
+            mission = mgo.GetComponent<Text>();
+            mission.fontSize = 21;
+            mission.alignment = TextAnchor.UpperLeft;
+            mission.color = new Color(0.75f, 0.92f, 1f, 0.92f);
+            mission.text = "";
+
             var fgo = new GameObject("Fade");
             fgo.transform.SetParent(cgo.transform, false);
             var frt = fgo.AddComponent<RectTransform>();
@@ -79,7 +91,14 @@ namespace Wanderer
         }
 
         /// <summary>A short status line for a moment (switches toggled from the pilot seat).</summary>
-        public static void Flash(string text) { I.flash.text = text; I.flashT = 1.8f; }
+        public static void Flash(string text, float seconds = 1.8f) { I.flash.text = text; I.flashT = seconds; }
+
+        /// <summary>The current mission line at the top left (null hides it).</summary>
+        public static void Mission(string text)
+        {
+            if (inst == null && text == null) return;
+            I.mission.text = text ?? "";
+        }
 
         /// <summary>Show a prompt this frame (call every frame while it applies).</summary>
         public static void Prompt(string text)

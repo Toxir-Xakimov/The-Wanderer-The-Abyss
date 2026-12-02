@@ -68,6 +68,7 @@ namespace Wanderer
                 case "cache": GameState.salvage += 5; GameState.food = Mathf.Min(100f, GameState.food + 10f); break;
             }
             if (!string.IsNullOrEmpty(id)) GameState.taken.Add(id);
+            Missions.Count(kind);
             var src = AstronautController.Current != null ? AstronautController.Current.GetComponent<AudioSource>() : null;
             var clip = Resources.Load<AudioClip>("pickup");
             if (src != null && clip != null) src.PlayOneShot(clip, 0.7f);

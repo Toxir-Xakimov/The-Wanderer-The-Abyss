@@ -96,6 +96,16 @@ namespace Wanderer.EditorTools
 
         // ------------------------------------------------------------------ the scratched stones
         static int quoteNext;
+        static Transform lastNote;
+        static readonly HashSet<string> lmSites = new HashSet<string>();
+
+        /// <summary>Marks the first landmark of a kind as a place a mission can send you.</summary>
+        static void Site(Transform at, string id, float radius)
+        {
+            if (at == null || !lmSites.Add(id)) return;
+            var s = at.gameObject.AddComponent<MissionSite>(); s.id = id; s.radius = radius;
+        }
+
         static void Note(Vector3 at, float yaw, Transform parent = null)
         {
             var go = new GameObject("Scratched stone");
@@ -105,6 +115,7 @@ namespace Wanderer.EditorTools
             slab.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.On;
             slab.AddComponent<BoxCollider>();
             Part(go.transform, "Glyph", Cube, lmGlyph, new Vector3(0f, 0.72f, 0.09f), new Vector3(-6f, 0f, 3f), new Vector3(0.42f, 0.42f, 0.03f));
+            lastNote = go.transform;
             var n = go.AddComponent<SecretNote>();
             n.text = Quotes[quoteNext++ % Quotes.Length];
         }
@@ -112,7 +123,7 @@ namespace Wanderer.EditorTools
         static void Landmarks(Terrain t)
         {
             EnsureRocks(); if (pmMetal == null || !AssetDatabase.GetAssetPath(pmMetal).StartsWith(Gen)) PropMaterials();
-            lmTaken.Clear(); lmTaken.Add(Vector3.zero);
+            lmTaken.Clear(); lmTaken.Add(Vector3.zero); lmSites.Clear();
             lmRoot = new GameObject("Landmarks").transform;
             var panel = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/" + P.rockTex);
             lmStone = Lit("NoteStone", P.rockColor * 0.85f, 0.15f, panel, Vector2.one * 0.5f);
@@ -138,6 +149,7 @@ namespace Wanderer.EditorTools
                 }
                 for (int k = 0; k < 6; k++) Rock(g, new Vector3(RU(-R - 3f, R + 3f), 0f, RU(-5f, 5f)), new Vector3(0f, RU(0f, 360f), 0f), Vector3.one * RU(0.6f, 1.8f));
                 if (i == 0) Note(g.position + g.rotation * new Vector3(0f, 0f, 3f), g.eulerAngles.y + 180f);
+                if (i == 0) Site(g, "arch", 20f);
             }
 
             // giant crystal fields
@@ -162,6 +174,7 @@ namespace Wanderer.EditorTools
                 }
                 LmLight(g, Vector3.up * 4f, crys, 28f, 3.5f);
                 if (i == 0) Note(g.position + g.rotation * new Vector3(0f, 0.6f, 10.5f), g.eulerAngles.y);
+                if (i == 0) Site(g, "crystals", 16f);
             }
 
             // a meteorite, still glowing, in the biggest crater
@@ -179,6 +192,7 @@ namespace Wanderer.EditorTools
                 for (int k = 0; k < 10; k++) Rock(g, Quaternion.Euler(0f, k * 36f + RU(0f, 20f), 0f) * new Vector3(RU(5f, 9f), 0f, 0f), new Vector3(0f, RU(0f, 360f), 0f), Vector3.one * RU(0.4f, 1.2f));
                 LmLight(g, Vector3.up * 3f, new Color(1f, 0.5f, 0.15f), 22f, 4f);
                 Note(at + g.rotation * new Vector3(0f, 0f, 6.5f), g.eulerAngles.y);
+                Site(g, "meteor", 16f);
             }
 
             // geyser fields
@@ -228,6 +242,7 @@ namespace Wanderer.EditorTools
                         g.gameObject.AddComponent<Geyser>();
                     }
                     if (f == 0) Note(field.position + Vector3.up * 0f, RU(0f, 360f));
+                    if (f == 0) Site(field, "geyser", 30f);
                 }
             }
 
@@ -247,6 +262,7 @@ namespace Wanderer.EditorTools
                     }
                     var top = g.GetChild(0);
                     Note(top.position + Vector3.up * 1.0f, 0f);
+                    Site(g, "floating", 40f);
                 }
             }
 
@@ -266,6 +282,7 @@ namespace Wanderer.EditorTools
                     }
                     Rock(g, Quaternion.Euler(0f, 160f, 0f) * new Vector3(11f, 0.7f, 0f), new Vector3(0f, 70f, 88f), new Vector3(1.6f, 5.5f, 1.1f));
                     Note(g.position + Vector3.up * 0.8f, RU(0f, 360f));
+                    Site(g, "stones", 16f);
                 }
             }
 
@@ -285,6 +302,7 @@ namespace Wanderer.EditorTools
                 PP(g, "Status light", Ball, pmGlowSmall, new Vector3(0f, 1.25f, 0.55f), Vector3.zero, Vector3.one * 0.1f);
                 for (int k = 0; k < 5; k++) Rock(g, new Vector3(RU(-4f, 4f), -0.2f, RU(-4f, 4f)), new Vector3(0f, RU(0f, 360f), 0f), Vector3.one * RU(0.3f, 0.8f), false);
                 Note(g.position + g.rotation * new Vector3(0f, 0f, -3f), g.eulerAngles.y + 180f);
+                if (i == 0) Site(g, "probe", 13f);
             }
 
             // notes on summits
@@ -305,6 +323,7 @@ namespace Wanderer.EditorTools
                         if (y > best.y) best = new Vector3(x, y, z);
                     }
                     Note(best + Vector3.down * 0.2f, RU(0f, 360f)); sum++;
+                    if (sum == 1) Site(lastNote, "summit", 10f);
                 }
             }
 
@@ -319,6 +338,7 @@ namespace Wanderer.EditorTools
                 Physics.SyncTransforms();
                 if (Physics.Raycast(p, Vector3.down, out var hit, c.radius[k] * 1.5f)) floor = hit.point.y;
                 Note(new Vector3(p.x, floor, p.z), RU(0f, 360f)); cv++;
+                if (cv == 1) Site(lastNote, "cave", 9f);
             }
 
             // and the far corners, for the stubborn
