@@ -83,6 +83,18 @@ namespace Wanderer.EditorTools
                 shots.Add(("ship", s0 + ship.transform.rotation * new Vector3(-26f, 9f, 34f), Vector3.zero));
                 shots.Add(("ship_low", s0 + ship.transform.rotation * new Vector3(4f, 1.7f, 13f), Vector3.zero));
             }
+            var animals = GameObject.Find("Animals");
+            var seen = new System.Collections.Generic.HashSet<string>();
+            var animalAt = new System.Collections.Generic.Dictionary<string, Transform>();
+            if (animals != null)
+                foreach (Transform an in animals.transform)
+                    if (seen.Add(an.name) && seen.Count <= 4)
+                    {
+                        float size = an.name == "Swarmer" ? 1.6f : an.name.Contains("Bear") || an.name == "Brute" || an.name == "Grazer" || an.name == "Floater" ? 5.5f : 3.6f;
+                        Vector3 eye = an.position + an.rotation * new Vector3(size * 0.8f, size * 0.32f, size * 0.75f);
+                        animalAt["animal_" + an.name] = an;
+                        shots.Add(("animal_" + an.name, eye, Vector3.zero));
+                    }
             var van = GameObject.Find("Vanguard");
             if (van != null) shots.Add(("vanguard", van.transform.position + new Vector3(-7.5f, 3.2f, 8f), Vector3.zero));
             foreach (var (name, pos, rot) in shots)
@@ -90,7 +102,8 @@ namespace Wanderer.EditorTools
                 cam.transform.position = pos;
                 cam.transform.rotation = name == "ship" ? Quaternion.LookRotation(ship.transform.position + Vector3.up * 12f - pos)
                                      : name == "ship_low" ? Quaternion.LookRotation(ship.transform.position + Vector3.up * 9f - pos)
-                                     : name == "vanguard" ? Quaternion.LookRotation(van.transform.position + Vector3.up * 1f - pos) : Quaternion.Euler(rot);
+                                     : name == "vanguard" ? Quaternion.LookRotation(van.transform.position + Vector3.up * 1f - pos)
+                                     : animalAt.ContainsKey(name) ? Quaternion.LookRotation(animalAt[name].position + Vector3.up * (animalAt[name].name == "Floater" ? 3.6f : animalAt[name].name == "Swarmer" ? 0.3f : 0.9f) - pos) : Quaternion.Euler(rot);
                 cam.Render();
                 RenderTexture.active = rt;
                 var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);

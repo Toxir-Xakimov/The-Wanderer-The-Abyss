@@ -81,6 +81,8 @@ var astronaut = BuildPlayer(terrain); Mark("done BuildPlayer");
             PlacePickups(terrain);
             EditorUtility.DisplayProgressBar("Wanderer", "Landmarks", 0.93f);
             Landmarks(terrain);
+            EditorUtility.DisplayProgressBar("Wanderer", "Animals", 0.94f);
+            PlaceFauna(terrain);
             BuildAudio(); Mark("done BuildAudio");
             EditorUtility.DisplayProgressBar("Wanderer", "Post-processing", 0.95f);
 BuildFarGround(); Mark("done BuildFarGround");

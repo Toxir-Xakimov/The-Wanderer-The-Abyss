@@ -7,6 +7,8 @@ You crash on Kepler-Ash. To survive, you collect scrap and repair your ship, Exp
 ## Worlds
 Kepler-Ash, Verdis, Cinder, Glacia, Umbra, and Earth (an alpine valley: grass, pine forests, snowy peaks).
 
+Wildlife: deer, wolves, brown and polar bears on Earth; grazers, hoppers, floaters, swarmers, Xenoclaws and brutes on the other worlds. Some flee, some hunt you - run, or get into a ship.
+
 Each world has 5 missions, shown at the top left with the distance and direction to the goal. They pay salvage for upgrades.
 
 ## Controls
