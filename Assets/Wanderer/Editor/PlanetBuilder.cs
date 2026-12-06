@@ -348,17 +348,26 @@ BuildFarGround(); Mark("done BuildFarGround");
             return Save(m, Gen + "/" + name + ".mat");
         }
 
-        static Mesh[] rockMeshes, rockHulls;
+        static Mesh[] rockMeshes, rockLods, rockHulls;
         static Material rockMat;
+
+        // Rock level of detail: the full mesh up close, a 192-triangle copy of the same shape further out,
+        // and nothing once a rock covers only a few pixels (it is lost in the fog by then anyway).
+        const float RockLod1Screen = 0.08f, RockCullScreen = 0.003f;
+        // small rocks barely show a shadow, so they don't pay for one
+        const float RockShadowMinSize = 1.5f;
 
         static void EnsureRocks()
         {
-            if (rockMeshes != null && rockMeshes[0] != null && rockMat != null && AssetDatabase.GetAssetPath(rockMat).StartsWith(Gen)) return;
+            if (rockMeshes != null && rockMeshes[0] != null && rockLods != null && rockLods[0] != null &&
+                rockMat != null && AssetDatabase.GetAssetPath(rockMat).StartsWith(Gen)) return;
             rockMeshes = new Mesh[6];
+            rockLods = new Mesh[6];
             rockHulls = new Mesh[6];
             for (int i = 0; i < rockMeshes.Length; i++)
             {
                 rockMeshes[i] = Save(RockMesh(i * 13 + 5), Gen + "/Rock" + i + ".asset");
+                rockLods[i] = Save(RockMesh(i * 13 + 5, 4), Gen + "/RockLod" + i + ".asset");     // same shape, far fewer triangles
                 rockHulls[i] = Save(RockMesh(i * 13 + 5, 3), Gen + "/RockHull" + i + ".asset");   // low-poly collision shape
             }
             rockMat = Lit("Rock", P.rockColor, 0.12f,
@@ -374,11 +383,37 @@ BuildFarGround(); Mark("done BuildFarGround");
             go.transform.rotation = Quaternion.Euler((float)rng.NextDouble() * 12f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 12f);
             go.transform.localScale = new Vector3(s * Mathf.Lerp(0.8f, 1.4f, (float)rng.NextDouble()), s, s * Mathf.Lerp(0.8f, 1.3f, (float)rng.NextDouble()));
             int mi = rng.Next(rockMeshes.Length);
+            var shadows = s < RockShadowMinSize ? ShadowCastingMode.Off : ShadowCastingMode.On;
             go.AddComponent<MeshFilter>().sharedMesh = rockMeshes[mi];
-            go.AddComponent<MeshRenderer>().sharedMaterial = rockMat;
+            var near = go.AddComponent<MeshRenderer>();
+            near.sharedMaterial = rockMat;
+            near.shadowCastingMode = shadows;
             if (collide) { var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = rockHulls[mi]; mc.convex = true; }
             go.isStatic = true;
+            AddRockLod(go, near, mi, shadows);
             return go;
+        }
+
+        /// <summary>Gives a placed rock a low-poly far version and a LODGroup that swaps between them.</summary>
+        static void AddRockLod(GameObject rock, MeshRenderer near, int mesh, ShadowCastingMode shadows)
+        {
+            var far = new GameObject("LOD1");
+            far.transform.SetParent(rock.transform, false);
+            far.AddComponent<MeshFilter>().sharedMesh = rockLods[mesh];
+            var farRenderer = far.AddComponent<MeshRenderer>();
+            farRenderer.sharedMaterial = rockMat;
+            farRenderer.shadowCastingMode = shadows;
+            far.isStatic = true;
+
+            var group = rock.AddComponent<LODGroup>();
+            group.fadeMode = LODFadeMode.CrossFade;
+            group.animateCrossFading = true;
+            group.SetLODs(new[]
+            {
+                new LOD(RockLod1Screen, new Renderer[] { near }),
+                new LOD(RockCullScreen, new Renderer[] { farRenderer }),
+            });
+            group.RecalculateBounds();
         }
 
         static bool NearCaveMouth(float x, float z, float pad)

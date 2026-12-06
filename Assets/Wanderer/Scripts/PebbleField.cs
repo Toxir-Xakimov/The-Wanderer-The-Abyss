@@ -20,6 +20,7 @@ namespace Wanderer
         class Bag { public List<Matrix4x4>[] m; }
         readonly Dictionary<long, Bag> chunks = new Dictionary<long, Bag>();
         readonly List<long> drop = new List<long>();
+        readonly Plane[] frustum = new Plane[6];
         Terrain t; RenderParams rp;
 
         void Start()
@@ -69,6 +70,15 @@ namespace Wanderer
             return b;
         }
 
+        /// <summary>Whether a chunk's box can be seen. The box is tall and padded so that hills and slabs on the
+        /// chunk edge are never cut off wrongly.</summary>
+        bool InView(int cx, int cz, float ground)
+        {
+            var box = new Bounds(new Vector3((cx + 0.5f) * Chunk, ground, (cz + 0.5f) * Chunk),
+                                 new Vector3(Chunk + 4f, 400f, Chunk + 4f));
+            return GeometryUtility.TestPlanesAABB(frustum, box);
+        }
+
         void Update()
         {
             if (t == null || material == null || meshes == null || meshes.Length < 3) return;
@@ -78,6 +88,8 @@ namespace Wanderer
             if (p.y - ground > 160f) return;                      // too high to see pebbles
             int pcx = Mathf.FloorToInt(p.x / Chunk), pcz = Mathf.FloorToInt(p.z / Chunk);
             int made = 0;
+            // only chunks in front of the camera are drawn (they are still built behind it, so turning round is free)
+            GeometryUtility.CalculateFrustumPlanes(cam, frustum);
             for (int dz = -Reach; dz <= Reach; dz++)
                 for (int dx = -Reach; dx <= Reach; dx++)
                 {
@@ -88,6 +100,7 @@ namespace Wanderer
                         if (made >= 6) continue;                   // spread the work over frames
                         b = Make(pcx + dx, pcz + dz); chunks[key] = b; made++;
                     }
+                    if (!InView(pcx + dx, pcz + dz, ground)) continue;
                     for (int k = 0; k < 3; k++)
                         if (b.m[k].Count > 0) Graphics.RenderMeshInstanced(rp, meshes[k], 0, b.m[k]);
                 }

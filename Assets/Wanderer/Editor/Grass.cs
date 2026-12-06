@@ -56,7 +56,9 @@ namespace Wanderer.EditorTools
             pm.SetTextureScale("_BaseMap", Vector2.one);
             pm = Save(pm, Gen + "/Pebbles.mat");
             var pf = new GameObject("Pebbles").AddComponent<PebbleField>();
-            pf.meshes = new[] { rockMeshes[0], rockMeshes[1], rockMeshes[2] };
+            // pebbles are thumb-sized and there are thousands of them: the low-poly versions of the rock shapes look
+            // the same at that size (hull 108 triangles for pebbles, LOD 192 for stones and slabs, instead of 1200)
+            pf.meshes = new[] { rockHulls[0], rockLods[1], rockLods[2] };
             pf.material = pm; pf.seed = P.seed;
             pf.density = P.id == "Earth" || P.id == "Verdis" ? 0.6f : 1f;
             pf.grassLayerCut = HasGrass ? 1f : 0f;
