@@ -79,7 +79,10 @@ namespace Wanderer.EditorTools
             for (int i = 0; i < layers.Length; i++) layers[i] = new int[DR, DR];
             float S = Size;
             float cellM = S / DR, area = cellM * cellM;
-            float grassPerCell = Mathf.Clamp(area * 4.5f, 8f, 36f);
+            // the grass cards are ~2 m wide, so at 4.5 per m² every pixel of a meadow was drawn ~9 times over; 3.8 per m²
+            // still covers the ground completely and saves a sixth of that work (the random sequence is unchanged,
+            // so the meadows keep their shapes)
+            float grassPerCell = Mathf.Clamp(area * 3.8f, 8f, 36f);
             float sea = P.ocean ? P.seaLevel + 0.3f : -9999f;
             for (int iz = 0; iz < DR; iz++)
             {

@@ -81,7 +81,8 @@ namespace Wanderer
                     l.GetUniversalAdditionalLightData().softShadowQuality = soft;
             var t = Terrain.activeTerrain;
             if (t == null) return;
-            t.detailObjectDistance = Quality == "low" ? 90f : Quality == "medium" ? 160f : 230f;
+            // grass past ~140 m is a few pixels per blade and fades into the green ground layer anyway
+            t.detailObjectDistance = Quality == "low" ? 90f : Quality == "medium" ? 140f : 230f;
             t.detailObjectDensity = Quality == "low" ? 0.6f : 1f;
             t.treeDistance = Quality == "low" ? 1000f : Quality == "medium" ? 1800f : 2600f;
             t.heightmapPixelError = Quality == "low" ? 6f : Quality == "medium" ? 3f : 2f;

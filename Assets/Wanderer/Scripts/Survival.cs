@@ -199,22 +199,42 @@ namespace Wanderer
             // gauges
             root.SetActive(!GameMenu.InMenu);
             gauges[4].SetActive(GameState.upgrades.Contains("jetpack"));
-            float[] v = { GameState.hp, GameState.o2, GameState.food, GameState.fuel, GameState.jet };
+            gaugeValues[0] = GameState.hp; gaugeValues[1] = GameState.o2; gaugeValues[2] = GameState.food;
+            gaugeValues[3] = GameState.fuel; gaugeValues[4] = GameState.jet;
             for (int i = 0; i < 5; i++)
             {
-                fills[i].fillAmount = Mathf.Clamp01(v[i] / 100f);
-                bool low = v[i] < 20f;
+                fills[i].fillAmount = Mathf.Clamp01(gaugeValues[i] / 100f);
+                bool low = gaugeValues[i] < 20f;
                 float blink = low ? 0.55f + 0.45f * Mathf.Sin(Time.time * 8f) : 1f;
                 fills[i].color = new Color(Col[i].r, Col[i].g, Col[i].b, blink);
             }
+            UpdateCounters();
+            float da = dead ? Mathf.Clamp01(deadT / 1.7f) : 0f;
+            deathPanel.color = new Color(0.08f, 0f, 0f, da * 0.85f);
+            deathText.color = new Color(1f, 0.85f, 0.8f, Mathf.Clamp01((deadT - 1.2f) * 2f) * (dead ? 1f : 0f));
+            if (dead != deathShown)
+            {
+                deathShown = dead;
+                deathText.text = dead ? "YOU DIED\n<size=22>" + GameState.deathCause + "</size>\n\n<size=20>R  respawn at the ship</size>" : "";
+            }
+        }
+
+        readonly float[] gaugeValues = new float[5];
+        bool deathShown;
+        int countersKey = int.MinValue;
+
+        /// <summary>Rebuilds the scrap / crystals / salvage text only when one of those numbers changes,
+        /// instead of building new strings every frame.</summary>
+        void UpdateCounters()
+        {
+            int key = System.HashCode.Combine(GameState.repaired, GameState.scrap, GameState.ScrapNeeded, GameState.fuelCrystals,
+                                              GameState.coil, GameState.coilInstalled, GameState.salvage);
+            if (key == countersKey) return;
+            countersKey = key;
             counters.text = (GameState.repaired ? "" : "SCRAP " + GameState.scrap + " / " + GameState.ScrapNeeded + "\n")
                           + (GameState.fuelCrystals > 0 ? "FUEL CRYSTALS " + GameState.fuelCrystals + "\n" : "")
                           + (GameState.coil && !GameState.coilInstalled ? "WARP COIL aboard\n" : "")
                           + (GameState.salvage > 0 ? "SALVAGE " + GameState.salvage : "");
-            float da = dead ? Mathf.Clamp01(deadT / 1.7f) : 0f;
-            deathPanel.color = new Color(0.08f, 0f, 0f, da * 0.85f);
-            deathText.color = new Color(1f, 0.85f, 0.8f, Mathf.Clamp01((deadT - 1.2f) * 2f) * (dead ? 1f : 0f));
-            deathText.text = dead ? "YOU DIED\n<size=22>" + GameState.deathCause + "</size>\n\n<size=20>R  respawn at the ship</size>" : "";
         }
 
         float LavaUnder(Vector3 p)
