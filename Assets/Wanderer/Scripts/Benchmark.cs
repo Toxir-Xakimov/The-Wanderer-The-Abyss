@@ -43,7 +43,7 @@ namespace Wanderer
         readonly List<float> frames = new List<float>(4096);
         readonly StringBuilder report = new StringBuilder();
 
-        ProfilerRecorder mainThread, batches, setPass, triangles;
+        ProfilerRecorder triangles;
 
         IEnumerator Start()
         {
@@ -54,9 +54,6 @@ namespace Wanderer
             yield return null;
             yield return null;
 
-            mainThread = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 15);
-            batches = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Batches Count");
-            setPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
             triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
 
             SetUpCamera();
@@ -64,7 +61,7 @@ namespace Wanderer
             report.AppendLine("Wanderer benchmark  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "  world " + world);
             report.AppendLine(SystemInfo.graphicsDeviceName + "  |  " + SystemInfo.processorType + "  |  " + Screen.width + "x" + Screen.height + "  quality " + Settings.Quality);
             report.AppendLine();
-            report.AppendLine(string.Format("{0,-22}{1,9}{2,10}{3,10}{4,10}{5,10}{6,12}", "pass", "avg fps", "avg ms", "1% ms", "main ms", "batches", "triangles"));
+            report.AppendLine(string.Format("{0,-34}{1,9}{2,10}{3,10}{4,10}{5,10}{6,12}", "pass", "avg fps", "avg ms", "1% ms", "cpu ms", "gpu ms", "triangles"));
 
             // fly the path once without measuring, so shaders compile and grass / pebble chunks get built
             yield return Fly(Warmup, false);
@@ -79,16 +76,32 @@ namespace Wanderer
                 () => { Enable(treeFields, false); terrain.treeDistance = 0f; },
                 () => { terrain.treeDistance = trees; Enable(treeFields, true); });
             yield return Pass("no terrain surface", () => terrain.drawHeightmap = false, () => terrain.drawHeightmap = true);
+            float basemap = terrain ? terrain.basemapDistance : 1000f;
+            yield return Pass("terrain basemap from 300 m", () => terrain.basemapDistance = 300f, () => terrain.basemapDistance = basemap);
 
             var sun = FindSun();
             var sunShadows = sun ? sun.shadows : LightShadows.None;
             yield return Pass("no sun shadows", () => { if (sun) sun.shadows = LightShadows.None; }, () => { if (sun) sun.shadows = sunShadows; });
+            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (urp != null)
+            {
+                float shadowDistance = urp.shadowDistance; int cascades = urp.shadowCascadeCount;
+                yield return Pass("shadows to 180 m", () => urp.shadowDistance = 180f, () => urp.shadowDistance = shadowDistance);
+                yield return Pass("2 shadow cascades", () => urp.shadowCascadeCount = 2, () => urp.shadowCascadeCount = cascades);
+            }
+
+            // grass: change the detail prototypes themselves (the terrain rebuilds its grass from them)
+            var td = terrain ? terrain.terrainData : null;
+            var grass = td != null ? td.detailPrototypes : new DetailPrototype[0];
+            yield return Pass("grass cards 70% wide", () => td.detailPrototypes = ScaledGrass(grass, 0.7f, 1f), () => td.detailPrototypes = grass);
 
             var ssao = FindFeature("ScreenSpaceAmbientOcclusion");
             yield return Pass("no SSAO", () => { if (ssao) ssao.SetActive(false); }, () => { if (ssao) ssao.SetActive(true); });
 
             var camData = cam.GetUniversalAdditionalCameraData();
+            var aa = camData.antialiasing;
             yield return Pass("no post-processing", () => camData.renderPostProcessing = false, () => camData.renderPostProcessing = true);
+            yield return Pass("SMAA high", () => camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing, () => camData.antialiasing = aa);
 
             var rocks = new List<GameObject>();
             foreach (var g in FindObjectsByType<LODGroup>(FindObjectsSortMode.None))
@@ -116,7 +129,7 @@ namespace Wanderer
 
             string path = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "benchmark.txt");
             File.WriteAllText(path, report.ToString());
-            mainThread.Dispose(); batches.Dispose(); setPass.Dispose(); triangles.Dispose();
+            triangles.Dispose();
             Application.Quit();
         }
 
@@ -150,6 +163,7 @@ namespace Wanderer
         IEnumerator Fly(float seconds, bool measure)
         {
             frames.Clear();
+            cpuSum = gpuSum = 0; timed = 0;
             pathT = 0f;
             for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
             {
@@ -158,7 +172,15 @@ namespace Wanderer
                 GameMenu.Paused = false;
                 pathT = t / seconds;
                 yield return null;
-                if (measure) frames.Add(Time.unscaledDeltaTime * 1000f);
+                if (!measure) continue;
+                frames.Add(Time.unscaledDeltaTime * 1000f);
+                // how long the CPU main thread and the GPU each worked on a frame: shows which one holds the game back
+                FrameTimingManager.CaptureFrameTimings();
+                if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0 &&
+                    timing[0].cpuMainThreadFrameTime < 1000 && timing[0].gpuFrameTime < 1000)      // skip the odd bogus sample
+                {
+                    cpuSum += timing[0].cpuMainThreadFrameTime; gpuSum += timing[0].gpuFrameTime; timed++;
+                }
             }
         }
 
@@ -183,6 +205,9 @@ namespace Wanderer
         }
 
         float lastAvgMs;
+        double cpuSum, gpuSum;
+        int timed;
+        readonly FrameTiming[] timing = new FrameTiming[1];
 
         IEnumerator Pass(string name, Action off, Action on)
         {
@@ -197,20 +222,11 @@ namespace Wanderer
             float avg = frames.Count > 0 ? sum / frames.Count : 0f;
             float worst = frames.Count > 0 ? frames[Mathf.Clamp(Mathf.CeilToInt(frames.Count * 0.99f) - 1, 0, frames.Count - 1)] : 0f;
             lastAvgMs = avg;
-            report.AppendLine(string.Format("{0,-22}{1,9:0.0}{2,10:0.0}{3,10:0.0}{4,10}{5,10}{6,12}",
+            report.AppendLine(string.Format("{0,-34}{1,9:0.0}{2,10:0.0}{3,10:0.0}{4,10}{5,10}{6,12}",
                 name, avg > 0f ? 1000f / avg : 0f, avg, worst,
-                mainThread.Valid ? (Average(mainThread) * 1e-6).ToString("0.0") : "n/a",
-                batches.Valid ? batches.LastValue.ToString() : "n/a",
+                timed > 0 ? (cpuSum / timed).ToString("0.0") : "n/a",
+                timed > 0 ? (gpuSum / timed).ToString("0.0") : "n/a",
                 triangles.Valid ? triangles.LastValue.ToString() : "n/a"));
-        }
-
-        static double Average(ProfilerRecorder r)
-        {
-            int n = r.Count;
-            if (n == 0) return 0;
-            double s = 0;
-            for (int i = 0; i < n; i++) s += r.GetSample(i).Value;
-            return s / n;
         }
 
         static Light FindSun()
@@ -232,6 +248,30 @@ namespace Wanderer
                     foreach (var f in data.rendererFeatures)
                         if (f != null && f.GetType().Name == typeName) return f;
             return null;
+        }
+
+        /// <summary>A pass with one setting of a renderer feature changed (e.g. SSAO sample count), then put back.</summary>
+        IEnumerator SettingPass(ScriptableRendererFeature feature, string name, string field, string value)
+        {
+            var settings = feature ? feature.GetType().GetField("m_Settings", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(feature) : null;
+            var fi = settings?.GetType().GetField(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (fi == null) { report.AppendLine(name + ": setting not found"); yield break; }
+            object old = fi.GetValue(settings);
+            object want = fi.FieldType.IsEnum ? Enum.Parse(fi.FieldType, value) : Convert.ChangeType(value, fi.FieldType);
+            yield return Pass(name + " (was " + old + ")", () => fi.SetValue(settings, want), () => fi.SetValue(settings, old));
+        }
+
+        /// <summary>Copies of the detail prototypes with the grass cards narrower and / or fewer.</summary>
+        static DetailPrototype[] ScaledGrass(DetailPrototype[] source, float width, float count)
+        {
+            var copy = new DetailPrototype[source.Length];
+            for (int i = 0; i < source.Length; i++)
+            {
+                copy[i] = new DetailPrototype(source[i]);
+                copy[i].minWidth *= width; copy[i].maxWidth *= width;
+                copy[i].density *= count;
+            }
+            return copy;
         }
 
         static void SetQuality(string q) { Settings.Quality = q; Settings.Apply(); }
