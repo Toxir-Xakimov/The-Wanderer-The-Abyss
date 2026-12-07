@@ -297,6 +297,8 @@ namespace Wanderer.EditorTools
                     }
             }
             td.SetTreeInstances(trees.ToArray(), true);
+            // tens of thousands of trees: drawn in chunks with GPU instancing (the terrain would weigh up each tree on its own)
+            if (t.GetComponent<TreeField>() == null) t.gameObject.AddComponent<TreeField>();
             t.treeDistance = 1800f;
             t.treeBillboardDistance = 1800f;
             t.treeMaximumFullLODCount = 100000;
