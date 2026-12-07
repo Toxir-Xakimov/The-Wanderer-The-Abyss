@@ -22,6 +22,9 @@ namespace Wanderer
     {
         const float Warmup = 20f, PassTime = 10f, PathRadius = 150f, PathArc = 70f, EyeHeight = 1.8f;
 
+        /// <summary>True for the whole of a benchmark run (the game must not autosave it as a journey).</summary>
+        public static bool Running { get; private set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
@@ -30,6 +33,7 @@ namespace Wanderer
             string world = "Earth";
             int wi = Array.IndexOf(args, "-bench-world");
             if (wi >= 0 && wi + 1 < args.Length) world = args[wi + 1];
+            Running = true;
             var go = new GameObject("Benchmark");
             DontDestroyOnLoad(go);
             go.AddComponent<Benchmark>().world = world;
@@ -53,6 +57,13 @@ namespace Wanderer
             SceneManager.LoadScene(world);
             yield return null;
             yield return null;
+
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-bench-shots") >= 0)
+            {
+                yield return Shots();
+                Application.Quit();
+                yield break;
+            }
 
             triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
 
@@ -133,6 +144,62 @@ namespace Wanderer
             Application.Quit();
         }
 
+        /// <summary>
+        /// <c>-benchmark -bench-shots</c>: pictures instead of timings, to check how a world looks after a change.
+        /// Saves what the player sees at the start, the ship from outside, and a wide view, next to the exe.
+        /// </summary>
+        IEnumerator Shots()
+        {
+            string dir = Path.GetDirectoryName(Application.dataPath) ?? ".";
+            yield return new WaitForSecondsRealtime(8f);                      // let the world settle (grass, LODs, sky)
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, "shot_" + world + "_start.png"));
+            yield return new WaitForSecondsRealtime(1f);
+
+            var ship = FindFirstObjectByType<ShipController>();
+            SetUpCamera();
+            manual = true;
+            terrain = Terrain.activeTerrain;
+            if (ship != null)
+            {
+                Vector3 s = ship.transform.position;
+                Vector3 eye = s + new Vector3(-18f, 0f, -18f);
+                eye.y = Mathf.Max(GroundAt(eye) + 6f, s.y + 4f);
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(s - eye));
+                yield return new WaitForSecondsRealtime(3f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "shot_" + world + "_ship.png"));
+                yield return new WaitForSecondsRealtime(1f);
+            }
+            Vector3 high = center + new Vector3(0f, 0f, -60f);
+            high.y = GroundAt(high) + 40f;
+            cam.transform.SetPositionAndRotation(high, Quaternion.LookRotation(center + Vector3.forward * 200f - high));
+            yield return new WaitForSecondsRealtime(4f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, "shot_" + world + "_wide.png"));
+            yield return new WaitForSecondsRealtime(1f);
+            var info = new System.Text.StringBuilder(world + " ship " + (ship != null ? "found at " + ship.transform.position : "NOT FOUND") + "\n");
+            if (ship != null)
+            {
+                info.AppendLine("ship active " + ship.gameObject.activeInHierarchy + "  scale " + ship.transform.lossyScale + "  rot " + ship.transform.eulerAngles);
+                var rs = ship.GetComponentsInChildren<Renderer>(true);
+                int on = 0, vis = 0, noMesh = 0;
+                Bounds b = new Bounds(ship.transform.position, Vector3.zero);
+                foreach (var r in rs)
+                {
+                    if (r.enabled && r.gameObject.activeInHierarchy) { on++; b.Encapsulate(r.bounds); }
+                    if (r.isVisible) vis++;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh == null) noMesh++;
+                }
+                info.AppendLine("renderers " + rs.Length + "  enabled " + on + "  visible " + vis + "  without mesh " + noMesh + "  bounds " + b.center + " size " + b.size);
+                var hull = ship.transform.Find("Hull");
+                info.AppendLine("Hull child " + (hull != null ? hull.gameObject.activeInHierarchy + " at " + hull.position : "missing"));
+            }
+            foreach (var c in Camera.allCameras)
+                info.AppendLine("camera " + c.name + " depth " + c.depth + " at " + c.transform.position + " mask " + c.cullingMask + " near " + c.nearClipPlane + " far " + c.farClipPlane);
+            File.WriteAllText(Path.Combine(dir, "shots.txt"), info.ToString());
+        }
+
+        bool manual;
+
         /// <summary>A fresh camera (copied from the scene's) that only this script moves.</summary>
         void SetUpCamera()
         {
@@ -186,7 +253,7 @@ namespace Wanderer
 
         void LateUpdate()
         {
-            if (cam == null) return;
+            if (cam == null || manual) return;
             // the same arc every pass, so every pass sees the same things
             float a = (pathT * PathArc) * Mathf.Deg2Rad;
             Vector3 p = center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * PathRadius;
