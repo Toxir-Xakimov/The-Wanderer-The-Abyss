@@ -57,7 +57,9 @@ namespace Wanderer.EditorTools
             pm.SetTextureScale("_BaseMap", Vector2.one);
             pm = Save(pm, Gen + "/Pebbles.mat");
             var pf = new GameObject("Pebbles").AddComponent<PebbleField>();
-            pf.meshes = new[] { rockMeshes[0], rockMeshes[1], rockMeshes[2] };
+            // pebbles are thumb-sized and there are thousands of them: the low-poly versions of the rock shapes look
+            // the same at that size (hull 108 triangles for pebbles, LOD 192 for stones and slabs, instead of 1200)
+            pf.meshes = new[] { rockHulls[0], rockLods[1], rockLods[2] };
             pf.material = pm; pf.seed = P.seed;
             pf.density = P.id == "Earth" || P.id == "Verdis" ? 0.6f : 1f;
             pf.grassLayerCut = HasGrass ? 1f : 0f;
@@ -85,7 +87,10 @@ namespace Wanderer.EditorTools
             for (int i = 0; i < layers.Length; i++) layers[i] = new int[DR, DR];
             float S = Size;
             float cellM = S / DR, area = cellM * cellM;
-            float grassPerCell = Mathf.Clamp(area * 4.5f, 8f, 36f);
+            // the grass cards are ~2 m wide, so at 4.5 per m² every pixel of a meadow was drawn ~9 times over; 3.8 per m²
+            // still covers the ground completely and saves a sixth of that work (the random sequence is unchanged,
+            // so the meadows keep their shapes)
+            float grassPerCell = Mathf.Clamp(area * 3.8f, 8f, 36f);
             float sea = P.ocean ? P.seaLevel + 0.3f : -9999f;
             for (int iz = 0; iz < DR; iz++)
             {

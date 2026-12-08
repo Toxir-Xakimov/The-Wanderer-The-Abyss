@@ -114,20 +114,32 @@ namespace Wanderer
             return cam != null ? cam.transform.position : Vector3.zero;
         }
 
+        const float TextInterval = 0.2f;
+        int shownMission = int.MinValue;
+        float nextText;
+
         void Update()
         {
             if (list == null || list.Count == 0) { Hud.Mission(null); return; }
             int i = Current();
-            if (i < 0) { Hud.Mission(null); return; }
+            // the mission line is rebuilt a few times a second (and at once when the mission changes),
+            // not every frame: the text is the same to the eye and no new strings pile up for the garbage collector
+            bool refresh = i != shownMission || Time.unscaledTime >= nextText;
+            if (refresh) { shownMission = i; nextText = Time.unscaledTime + TextInterval; }
+            if (i < 0)
+            {
+                if (refresh) Hud.Mission(null);
+                return;
+            }
             var m = list[i];
             string progress = "";
             bool done = false;
             switch (m.kind)
             {
-                case "repair": done = GameState.repaired; progress = GameState.repaired ? "" : "   scrap " + Mathf.Min(GameState.scrap, GameState.ScrapNeeded) + " / " + GameState.ScrapNeeded; break;
+                case "repair": done = GameState.repaired; if (refresh && !done) progress = "   scrap " + Mathf.Min(GameState.scrap, GameState.ScrapNeeded) + " / " + GameState.ScrapNeeded; break;
                 case "coil": done = GameState.coil || GameState.coilInstalled; break;
-                case "notes": { int n = NotesRead(); done = n >= m.n; progress = "   " + Mathf.Min(n, m.n) + " / " + m.n; break; }
-                case "collect": { int n = Got(m.arg); done = n >= m.n; progress = "   " + Mathf.Min(n, m.n) + " / " + m.n; break; }
+                case "notes": { int n = NotesRead(); done = n >= m.n; if (refresh) progress = "   " + Mathf.Min(n, m.n) + " / " + m.n; break; }
+                case "collect": { int n = Got(m.arg); done = n >= m.n; if (refresh) progress = "   " + Mathf.Min(n, m.n) + " / " + m.n; break; }
                 case "visit":
                 {
                     var s = sites[m.arg];
@@ -135,11 +147,11 @@ namespace Wanderer
                     float flat = new Vector2(d.x, d.z).magnitude;
                     bool inside = InteriorController.Inside;
                     done = !inside && flat < s.radius && Mathf.Abs(d.y) < s.radius + 6f;
-                    progress = "   " + (flat > 950f ? (flat / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(flat) + " m") + " " + Way(d);
+                    if (refresh) progress = "   " + (flat > 950f ? (flat / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(flat) + " m") + " " + Way(d);
                     break;
                 }
             }
-            Hud.Mission(m.text + progress);
+            if (refresh) Hud.Mission(m.text + progress);
             if (done)
             {
                 GameState.missions.Add(Key(i));

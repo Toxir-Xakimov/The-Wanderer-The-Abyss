@@ -25,6 +25,10 @@ namespace Wanderer
         Transform rig;
         float devilT = 20f, seed;
 
+        /// <summary>How many specks the quality setting allows. The streaks are thin and fast, so thinning them
+        /// out reads as the same wind; high keeps every one.</summary>
+        static float Amount => Settings.Quality == "low" ? 0.5f : Settings.Quality == "medium" ? 0.75f : 1f;
+
         bool Green => weather == "pollen";
         bool Dusty => weather == "ash" || weather == "ember";
 
@@ -101,7 +105,9 @@ namespace Wanderer
             main.maxParticles = max;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = box;
             var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+            // 2D noise looks the same on small drifting specks and costs far less than the default 3D per particle
             var noise = ps.noise; noise.enabled = true; noise.strength = 0.8f; noise.frequency = 0.3f; noise.scrollSpeed = 0.4f;
+            noise.quality = ParticleSystemNoiseQuality.Medium;
             var fade = ps.colorOverLifetime; fade.enabled = true;
             var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
@@ -145,6 +151,7 @@ namespace Wanderer
 
             if (rig != null && show) rig.position = new Vector3(cam.transform.position.x, ground, cam.transform.position.z);
             float near = show ? Mathf.Clamp01(1f - (above - 30f) / 60f) : 0f;      // fades out as you climb
+            near *= Amount;
             if (drift != null) { driftEm.rateOverTime = driftRate * Gust * near; SetVel(drift, Wind * (weather == "snow" ? 1.6f : 1.4f), 1.5f, 0.1f); }
             if (carried != null)
             {

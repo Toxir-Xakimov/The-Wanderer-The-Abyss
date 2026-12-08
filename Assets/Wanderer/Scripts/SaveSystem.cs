@@ -79,7 +79,7 @@ namespace Wanderer
         public static bool CanSave()
         {
             string s = SceneManager.GetActiveScene().name;
-            return s != "Menu" && !EntryFX.I.Busy && !Hud.Fading;
+            return s != "Menu" && !EntryFX.I.Busy && !Hud.Fading && !Benchmark.Running;   // a benchmark run is not a journey
         }
 
         /// <summary>Write the current game to its slot (a new slot for a new journey).</summary>

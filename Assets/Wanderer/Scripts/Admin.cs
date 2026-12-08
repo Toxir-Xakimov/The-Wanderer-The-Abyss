@@ -108,12 +108,20 @@ namespace Wanderer
             else { Cursor.lockState = prevLock; Cursor.visible = prevLock != CursorLockMode.Locked; }
         }
 
+        int statusFlags = -1;
+
         void Update()
         {
             if (InfiniteFuel) GameState.fuel = 100f;
             if (InfiniteJet) GameState.jet = 100f;
-            string on = (Invincible ? "INVINCIBLE   " : "") + (InfiniteFuel ? "INFINITE FUEL   " : "") + (InfiniteJet ? "INFINITE JETPACK" : "");
-            status.text = on.Length > 0 && !GameMenu.InMenu ? "ADMIN:  " + on : "";
+            // the status line only changes when a cheat or the menu toggles, so it is rebuilt only then
+            int flags = (Invincible ? 1 : 0) | (InfiniteFuel ? 2 : 0) | (InfiniteJet ? 4 : 0) | (GameMenu.InMenu ? 8 : 0);
+            if (flags != statusFlags)
+            {
+                statusFlags = flags;
+                string on = (Invincible ? "INVINCIBLE   " : "") + (InfiniteFuel ? "INFINITE FUEL   " : "") + (InfiniteJet ? "INFINITE JETPACK" : "");
+                status.text = on.Length > 0 && !GameMenu.InMenu ? "ADMIN:  " + on : "";
+            }
 
             var kb = Keyboard.current;
             if (kb != null && kb.f1Key.wasPressedThisFrame && !GameMenu.InMenu && !GameMenu.InCutscene) SetOpen(!open);
