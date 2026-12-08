@@ -25,41 +25,26 @@ namespace Wanderer.EditorTools
             var sunGo = new GameObject("Sunlight");
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional; sun.color = new Color(1f, 0.96f, 0.88f); sun.intensity = 2.3f; sun.shadows = LightShadows.Soft;
-            sunGo.transform.rotation = Quaternion.Euler(12f, -30f, 0f);
+            // sunlight from the right and a little behind Earth: a lit crescent side, a soft terminator, city lights on the dark side
+            sunGo.transform.rotation = Quaternion.LookRotation(new Vector3(-0.8f, -0.12f, 0.6f));
             RenderSettings.sun = sun;
 
-            // Earth, low on the left of the screen, with clouds and a blue rim
+            // Earth (the Blender-painted 2303 maps), low on the left of the screen
             var earth = new GameObject("Earth");
             earth.transform.position = new Vector3(-260f, -250f, 620f);
             earth.transform.rotation = Quaternion.Euler(18f, 0f, -12f);
-            var surface = Lit("MenuEarth", Color.white, 0.35f, AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/earth.png"), Vector2.one);
-            Part(earth.transform, "Surface", globeMesh(), surface, Vector3.zero, Vector3.zero, Vector3.one * 420f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            var cm = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            cm.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/earth_clouds.png"));
-            cm.SetFloat("_Surface", 1f); cm.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); cm.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            cm.SetFloat("_ZWrite", 0f); cm.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); cm.SetOverrideTag("RenderType", "Transparent");
-            cm.renderQueue = (int)RenderQueue.Transparent - 10;
-            Save(cm, Gen + "/MenuClouds.mat");
-            var clouds = Part(earth.transform, "Clouds", globeMesh(), cm, Vector3.zero, Vector3.zero, Vector3.one * 425f);
-            clouds.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            var airShader = Shader.Find("Wanderer/Atmosphere");
-            if (airShader != null)
-            {
-                var am = new Material(airShader); am.SetColor("_Color", new Color(0.4f, 0.65f, 1f));
-                Save(am, Gen + "/MenuAir.mat");
-                Part(earth.transform, "Atmosphere", globeMesh(), am, Vector3.zero, Vector3.zero, Vector3.one * 438f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            }
-            var spin = earth.AddComponent<Spin>(); spin.degreesPerSecond = new Vector3(0f, 1.2f, 0f);
-            clouds.AddComponent<Spin>().degreesPerSecond = new Vector3(0f, 0.5f, 0f);
+            var sphere = PlanetSphere();
+            DressPlanet(earth.transform, "earth", 420f, sphere);
+            var spin = earth.AddComponent<Spin>(); spin.degreesPerSecond = new Vector3(0f, 0.8f, 0f);
 
             // the Moon, small and far
-            var moonMat = Lit("MenuMoon", new Color(0.7f, 0.68f, 0.66f), 0.1f, AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/planet2_ash_1_28_14.png"), Vector2.one);
-            moonMat.SetColor("_BaseColor", new Color(0.62f, 0.62f, 0.64f));
-            Part(null, "Moon", globeMesh(), moonMat, new Vector3(380f, 170f, 1500f), Vector3.zero, Vector3.one * 60f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            var moon = new GameObject("Moon");
+            moon.transform.position = new Vector3(380f, 170f, 1500f);
+            DressPlanet(moon.transform, "kepler", 60f, sphere);       // shares Kepler-Ash's materials, so no tint here
 
             // your ship, drifting in front of Earth
             var ship = new GameObject("Ship");
-            ship.transform.position = new Vector3(-9f, 1.5f, 60f);
+            ship.transform.position = new Vector3(-14f, 6f, 125f);
             ship.transform.rotation = Quaternion.Euler(-20f, -128f, 62f);      // Explorer-01 drifting, tipped over
             var shipModel = new GameObject("Model").transform;
             shipModel.SetParent(ship.transform, false);

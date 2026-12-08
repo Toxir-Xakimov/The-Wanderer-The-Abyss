@@ -13,7 +13,15 @@ namespace Wanderer.EditorTools
             PlayerSettings.productName = "Wanderer";
             PlayerSettings.companyName = "Wanderer";
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
-            var scenes = System.Array.ConvertAll(EditorBuildSettings.scenes, s => s.path);
+            // every scene the game uses, in a fixed order (the title screen first); the list is rebuilt here so a scene
+            // built in another Unity run (the opening film) can't be left out
+            var order = new[] { "Menu", "Intro", "LaunchPad", "KeplerAsh", "Earth", "Umbra", "Glacia", "Cinder", "Verdis", "Space" };
+            var list = new System.Collections.Generic.List<string>();
+            foreach (var n in order) { string p = "Assets/Wanderer/Scenes/" + n + ".unity"; if (File.Exists(p)) list.Add(p); }
+            EditorBuildSettings.scenes = list.ConvertAll(p => new EditorBuildSettingsScene(p, true)).ToArray();
+            AssetDatabase.SaveAssets();
+            var scenes = list.ToArray();
+            Debug.Log("Wanderer build scenes: " + string.Join(", ", scenes));
             var rep = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = scenes,

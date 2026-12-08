@@ -39,6 +39,8 @@ namespace Wanderer
             }
         }
 
+        public bool Takeable => isActiveAndEnabled && kind != "coil";
+
         string Label()
         {
             switch (kind)
@@ -53,7 +55,8 @@ namespace Wanderer
             }
         }
 
-        void Collect()
+        /// <summary>Taken: by the player, or by a crew member who carried it back (owner: the crew help bring resources).</summary>
+        public void Collect()
         {
             switch (kind)
             {

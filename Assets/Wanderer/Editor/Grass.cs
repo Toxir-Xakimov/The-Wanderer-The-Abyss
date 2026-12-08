@@ -30,7 +30,8 @@ namespace Wanderer.EditorTools
         {
             var td = t.terrainData;
             var protos = new List<DetailPrototype>();
-            if (HasGrass)
+            bool earth3D = P.id == "Earth";             // Earth: real 3D grass clumps and wild plants instead of flat cards
+            if (HasGrass && !earth3D)
             {
                 var tall = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/grass_tall.png");
                 var shortG = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/grass_short.png");
@@ -61,13 +62,20 @@ namespace Wanderer.EditorTools
             pf.density = P.id == "Earth" || P.id == "Verdis" ? 0.6f : 1f;
             pf.grassLayerCut = HasGrass ? 1f : 0f;
             pf.seaLevel = P.ocean ? P.seaLevel + 0.2f : -9999f;
+            if (earth3D)
+            {
+                var ff = new GameObject("Grass and plants").AddComponent<FoliageField>();
+                ff.kinds = EarthAssets.FoliageKinds(); ff.layer = 0; ff.minLayer = 0.3f; ff.nearDist = 7f; ff.midDist = 18f; ff.seed = P.seed;
+                ff.seaLevel = P.ocean ? P.seaLevel + 0.4f : -9999f; ff.padRadius = 0f; ff.maxSteep = 42f;
+                pf.density = 0.35f; pf.padRadius = 430f;          // no pebbles on the city pavement
+            }
             td.detailPrototypes = protos.ToArray();
             td.wavingGrassTint = Color.white;
             td.wavingGrassStrength = 0.6f;
             td.wavingGrassSpeed = 0.7f;
             td.wavingGrassAmount = 0.65f;
 
-            int DR = HasGrass ? 4096 : 64;
+            int DR = HasGrass && !earth3D ? 4096 : 64;
             td.SetDetailResolution(DR, 32);
             td.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
 
@@ -95,7 +103,7 @@ namespace Wanderer.EditorTools
                     if (sea > -9000f && td.GetInterpolatedHeight(u, v) + t.transform.position.y < sea) continue;
 
                     float grassK = 0f;
-                    if (HasGrass && ground >= 0.35f)
+                    if (HasGrass && !earth3D && ground >= 0.35f)
                     {
                         float meadow = 0.55f + 0.45f * Fbm(x * 0.004f + 13f, z * 0.004f, 3);
                         grassK = Smooth(0.35f, 0.75f, ground) * (1f - ForestK(x, z) * 0.7f);

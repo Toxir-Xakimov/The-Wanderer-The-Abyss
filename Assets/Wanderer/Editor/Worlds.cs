@@ -57,6 +57,8 @@ namespace Wanderer.EditorTools
             public Vector2 ringTilt;
             public Color airColor;
             public bool earth;
+            public bool pad;                                      // the playable launch pad of 2303 (flat, no wildlife)
+            public PlanetDef Copy() => (PlanetDef)MemberwiseClone();
         }
 
         static PlanetDef P;
@@ -183,24 +185,40 @@ namespace Wanderer.EditorTools
         {
             skyHorizon = Hsv(205, 0.42f, 0.92f), skyZenith = Hsv(214, 0.65f, 0.98f), skyBelow = Hsv(120, 0.2f, 0.55f),
             id = "Earth", scene = "Earth", name = "Earth", seed = 9, noise = 911.3f, half = 5400f, earth = true,
-            style = "rolling", peakKind = "alpine", peakInner = 2, peakRing = 5, hmin = 14, hmax = 30, craterN = 0, pitN = 60, craterK = 0f, chainK = 260f,
+            style = "rolling", peakKind = "alpine", peakInner = 2, peakRing = 5, hmin = 30, hmax = 75, craterN = 0, pitN = 0, craterK = 0f, chainK = 260f,
             ocean = true, polar = true,
             skyTint = new Color(0.4f, 0.56f, 0.8f), skyGround = new Color(0.5f, 0.6f, 0.55f),
             sunColor = new Color(1f, 0.96f, 0.88f), fogColor = new Color(0.7f, 0.8f, 0.9f), sunIntensity = 2.0f, fogDensity = 0.0006f,
             layerTex = new[] { "grass.jpg", "soil.jpg", "tex_cliff.png", "tex_snow.png" },
             layerTile = new[] { 5f, 7f, 12f, 9f },
-            layerTint = new[] { new Color(0.76f, 0.88f, 0.7f), new Color(0.85f, 0.85f, 0.8f), new Color(0.85f, 0.85f, 0.82f), Color.white },
+            layerTint = new[] { new Color(0.45f, 0.63f, 0.3f), new Color(0.2f, 0.27f, 0.15f), new Color(0.85f, 0.85f, 0.82f), Color.white },
             layerSmooth = new[] { 0.12f, 0.08f, 0.15f, 0.25f }, extraMode = "snow", snowH = 150f, altK = 0.18f,
             cliffTex = "tex_cliff.png", rockTex = "tex_cliff.png", caveTex = "tex_cliff.png", farTex = "grass.jpg",
-            rockColor = new Color(0.78f, 0.78f, 0.76f), caveColor = new Color(0.85f, 0.85f, 0.82f),
+            rockColor = new Color(0.95f, 0.93f, 0.9f), caveColor = new Color(0.85f, 0.85f, 0.82f),
             crystalColor = new Color(0.7f, 0.9f, 1f), crystalGlow = new Color(0.3f, 0.5f, 0.7f),
-            farColor = new Color(0.4f, 0.55f, 0.35f), weather = "pollen", dustColor = new Color(1f, 1f, 0.85f, 0.45f),
+            farColor = new Color(0.2f, 0.3f, 0.17f), weather = "pollen", dustColor = new Color(1f, 1f, 0.85f, 0.45f),
             skyDay = new Color(0.5f, 0.65f, 0.85f), horizonDay = new Color(0.68f, 0.76f, 0.82f), groundDay = new Color(0.25f, 0.32f, 0.2f),
             fogDay = new Color(0.7f, 0.8f, 0.9f), fogSunset = new Color(0.95f, 0.62f, 0.45f),
             sunNoon = new Color(1f, 0.97f, 0.9f), sunLow = new Color(1f, 0.6f, 0.3f), haze = new Color(0.75f, 0.85f, 0.95f),
             gravity = 12f, grip = 1f,
             globeTex = "earth.png", rOrig = 700, airColor = new Color(0.4f, 0.65f, 1f),
         };
+
+        /// <summary>The game's first scene: Earth in 2303, dusk, the ship on its launch pad (the film ends as the crew boards).</summary>
+        static readonly PlanetDef LaunchPad = MakeLaunchPad();
+        static PlanetDef MakeLaunchPad()
+        {
+            var d = Earth.Copy();
+            d.id = "LaunchPad"; d.scene = "LaunchPad"; d.name = "Earth"; d.pad = true; d.half = 2000f;
+            d.ocean = false; d.polar = false; d.pitN = 0; d.chainK = 0f; d.peakInner = 0; d.peakRing = 0;
+            d.layerTex = new[] { "ground_gravel.jpg", "soil.jpg", "tex_cliff.png", "ground_stone.jpg" };
+            d.layerTile = new[] { 6f, 8f, 12f, 7f };
+            d.layerTint = new[] { new Color(0.78f, 0.7f, 0.6f), new Color(0.72f, 0.64f, 0.54f), new Color(0.8f, 0.76f, 0.7f), new Color(0.8f, 0.8f, 0.8f) };
+            d.extraMode = "floor"; d.snowH = 9999f; d.farTex = "soil.jpg"; d.farColor = new Color(0.5f, 0.42f, 0.33f);
+            d.skyHorizon = new Color(0.9f, 0.62f, 0.45f); d.skyZenith = new Color(0.32f, 0.36f, 0.55f); d.skyBelow = new Color(0.3f, 0.24f, 0.2f);
+            d.fogDay = new Color(0.62f, 0.5f, 0.42f); d.fogDensity = 0.0011f; d.weather = "dust"; d.dustColor = new Color(0.9f, 0.75f, 0.6f, 0.4f);
+            return d;
+        }
 
         static readonly PlanetDef[] AllWorlds = { KeplerAsh, Verdis, Cinder, Glacia, Umbra, Earth };
 
@@ -362,6 +380,11 @@ namespace Wanderer.EditorTools
         /// <summary>World height (m) at x, z: the original terrain.py Field.heights, per world style.</summary>
         static float Height(float x, float z)
         {
+            if (P.pad)                                     // the launch site: flat apron round the pad, low dusty hills further out
+            {
+                float r = Mathf.Sqrt(x * x + z * z);
+                return Smooth(260f, 1500f, r) * (14f + 12f * FbmN(x * 0.003f, z * 0.003f, 4)) + Smooth(90f, 320f, r) * 0.6f * FbmN(x * 0.03f, z * 0.03f, 2);
+            }
             float calm = Smooth(-0.15f, 0.35f, FbmM(x * 0.0022f, z * 0.0022f, 3));
             float v;
             switch (P.style)
@@ -447,7 +470,8 @@ namespace Wanderer.EditorTools
             v += 0.35f * Nn(x * 0.21f, z * 0.21f);                     // fine bumps
             v += Ocean(x, z);
 
-            float flat = Smooth(45f, 110f, Mathf.Sqrt(x * x + z * z)); // the landing site stays flat
+            float flat = P.id == "Earth" ? Smooth(1010f, 1260f, Mathf.Sqrt((x - 100f) * (x - 100f) + z * z))   // Earth: room for the 1.3 km city round the landing site
+                                         : Smooth(45f, 110f, Mathf.Sqrt(x * x + z * z)); // the landing site stays flat
             return v * flat + EdgeWall(x, z);
         }
 
@@ -526,8 +550,15 @@ namespace Wanderer.EditorTools
                     break;
             }
             if (P.ocean && hgt < P.seaLevel + 3f && P.extraMode != "lava") alt = Mathf.Max(alt, Smooth(P.seaLevel + 3f, P.seaLevel - 2f, hgt));  // muddy shores
-            float forest = ForestK(x, z);                                             // dark, leafy forest floor
+            float forest = ForestK(x, z, hgt);                                        // dark, leafy forest floor
             if (forest > 0f) alt = Mathf.Max(alt, forest * 0.75f * (1f - rock));
+            if (P.id == "Earth")
+            {
+                // Earth is green everywhere: grass up the slopes, bare rock only on real cliffs, earth only at the shore
+                rock = Smooth(50f, 64f, steep + patch * 4f);
+                alt = P.ocean && hgt < P.seaLevel + 3f ? Smooth(P.seaLevel + 3f, P.seaLevel - 2f, hgt) : 0f;
+                alt = Mathf.Max(alt, forest * 0.85f) * (1f - rock);        // under the spruce: a dark needle floor (from afar: dark forest)
+            }
             alt *= 1f - extra;
             float ground = Mathf.Max(0f, 1f - rock - alt - extra);
             float sum = ground + alt + rock + extra + 1e-5f;

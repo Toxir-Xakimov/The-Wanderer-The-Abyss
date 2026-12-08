@@ -66,7 +66,7 @@ Shader "Wanderer/GradientSky"
                 float disc = smoothstep(_SunSize * 1.15, _SunSize * 0.85, ang);
                 float glow = pow(saturate(cosA), 220.0) * 1.2 + pow(saturate(cosA), 18.0) * 0.25;
                 float above = smoothstep(-0.02, 0.02, y);
-                c += _SunColor.rgb * (disc * 18.0 + glow * _SunGlow) * above;
+                c += _SunColor.rgb * (disc * 4.0 + glow * _SunGlow) * above;
 
                 return half4(c * _Exposure, 1.0);
             }

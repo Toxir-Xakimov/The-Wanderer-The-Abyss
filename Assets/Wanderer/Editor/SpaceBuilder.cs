@@ -109,6 +109,20 @@ namespace Wanderer.EditorTools
             cd.renderPostProcessing = true;
             cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
+            // round 10: you can leave the controls and walk about inside (the ship stands upright meanwhile, SpaceFrame);
+            // the model carries the same ShipController as on the planets, in its space mode, and the crew come aboard
+            var helm = model.gameObject.AddComponent<ShipController>();
+            helm.spaceMode = true;
+            var walker = BuildPlayer(null);
+            foreach (var n in new[] { "Dust" }) { var d = walker.transform.Find(n); if (d != null) Object.DestroyImmediate(d.gameObject); }
+            var wind = Object.FindFirstObjectByType<WindFX>(); if (wind != null) Object.DestroyImmediate(wind.gameObject);
+            walker.gravity = 9.0f;                                              // the deck plates' gravity
+            walker.transform.SetParent(model, false);
+            var head = walker.GetComponentInChildren<Camera>(true);
+            head.farClipPlane = 900000f; head.clearFlags = CameraClearFlags.SolidColor; head.backgroundColor = Color.black;
+            walker.gameObject.SetActive(false);
+            helm.pilot = walker;
+
             var flight = ship.AddComponent<SpaceFlight>();
             flight.cam = cam;
             flight.flame = flame;
@@ -147,37 +161,13 @@ namespace Wanderer.EditorTools
             float radius = w.rOrig * 18f, air = 1500f;
             var go = new GameObject(w.name);
             go.transform.position = pos;
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/" + w.globeTex);
-            var surface = Lit("Globe_" + w.id, Color.white, w.earth ? 0.35f : 0.15f, tex, Vector2.one);
-            var body = Part(go.transform, "Surface", globeMesh(), surface, Vector3.zero, Vector3.zero, Vector3.one * radius);
-            body.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            if (w.earth)
-            {
-                var cm = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                cm.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/earth_clouds.png"));
-                cm.SetColor("_BaseColor", Color.white);
-                cm.SetFloat("_Smoothness", 0.1f);
-                cm.SetFloat("_Surface", 1f); cm.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); cm.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                cm.SetFloat("_ZWrite", 0f); cm.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); cm.SetOverrideTag("RenderType", "Transparent");
-                cm.renderQueue = (int)RenderQueue.Transparent - 10;
-                Save(cm, Gen + "/EarthClouds.mat");
-                Part(go.transform, "Clouds", globeMesh(), cm, Vector3.zero, new Vector3(0f, 40f, 0f), Vector3.one * radius * 1.012f)
-                    .GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            }
-            var airShader = Shader.Find("Wanderer/Atmosphere");
-            if (airShader != null)
-            {
-                var am = new Material(airShader);
-                am.SetColor("_Color", w.airColor);
-                Save(am, Gen + "/Air_" + w.id + ".mat");
-                var shell = Part(go.transform, "Atmosphere", globeMesh(), am, Vector3.zero, Vector3.zero, Vector3.one * (radius + air * 0.45f));
-                shell.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            }
+            // surface, clouds and air from the Blender-painted maps (Editor/PlanetLook.cs, Blender/planets.py)
+            DressPlanet(go.transform, PlanetMapId(w.id), radius, PlanetSphere());
             if (w.rings != null) Rings(w, go.transform, radius);
             for (int i = 0; i < w.moons; i++)
             {
                 float a = 1.7f + i * 2.4f;
-                var mm = Lit("Moon_" + w.id + i, new Color(0.62f, 0.6f, 0.58f), 0.1f, AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + "/planet2_ash_1_28_14.png"), Vector2.one);
+                var mm = Lit("Moon_" + w.id + i, new Color(0.62f, 0.6f, 0.58f), 0.1f, AssetDatabase.LoadAssetAtPath<Texture2D>(PlanetTex + "/kepler_albedo.png"), Vector2.one);
                 Part(go.transform, "Moon", globeMesh(), mm, new Vector3(Mathf.Cos(a), 0.15f * (i + 1), Mathf.Sin(a)) * radius * (2.8f + i * 0.9f),
                      Vector3.zero, Vector3.one * radius * (0.16f + 0.06f * i));
             }

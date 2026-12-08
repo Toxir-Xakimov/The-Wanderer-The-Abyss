@@ -22,6 +22,7 @@ namespace Wanderer
         public static readonly Vector3 HomeBlackHole = new Vector3(-26000f, 3000f, 30000f) * 12f;
 
         SpaceFlight ship;
+        public static bool StationNear;       // a station is close enough to dock (E docks then, it doesn't get you up)
         readonly List<(Vector3 pos, float r)> rocks = new List<(Vector3, float)>();
         float beltR, beltSpread;
         readonly List<(Vector3 pos, string id)> stations = new List<(Vector3, string)>();
@@ -170,7 +171,7 @@ namespace Wanderer
             var surface = planet.transform.Find("Surface");
             if (surface == null) return;
             var mpb = new MaterialPropertyBlock();
-            mpb.SetColor("_BaseColor", c);
+            mpb.SetColor("_BaseColor", c); mpb.SetColor("_Tint", c);   // URP Lit or Wanderer/Planet
             surface.GetComponent<Renderer>().SetPropertyBlock(mpb);
         }
 
@@ -337,8 +338,8 @@ namespace Wanderer
             if (disk != null) disk.Rotate(0f, 12f * Time.deltaTime, 0f, Space.Self);
             if (ship == null || GameMenu.Paused) return;
             float dt = Time.deltaTime;
-            Vector3 p = ship.transform.position;
-            Vector3 v = ship.Velocity;
+            Vector3 p = ship.TruePosition;           // true coordinates (the sun at the origin) even while you walk about inside
+            Vector3 v = ship.TrueVelocity;
             EntryFX.ExtraShake = 0f;
 
             if (swallow >= 0f) { Swallow(dt); return; }
@@ -352,7 +353,7 @@ namespace Wanderer
                 Survival.Damage(dt * (18f + 160f * hk * hk), "The ship burned up in the sun.");
                 EntryFX.ExtraShake = 0.4f + 0.8f * hk;
                 EntryFX.Plasma = Mathf.Max(EntryFX.Plasma, hk);
-                if (dsun < SunR + 400f) { ship.transform.position = p / dsun * (SunR + 400f); v -= p / dsun * Mathf.Max(0f, Vector3.Dot(v, -p / dsun)); }
+                if (dsun < SunR + 400f) { ship.SetTruePosition(p / dsun * (SunR + 400f)); v -= p / dsun * Mathf.Max(0f, Vector3.Dot(v, -p / dsun)); }
             }
 
             // the black hole
@@ -367,10 +368,10 @@ namespace Wanderer
                     float k = 1f - dbh / (3800f * 12f);
                     EntryFX.ExtraShake = Mathf.Max(EntryFX.ExtraShake, 0.12f + 0.5f * k);
                     var kb = Keyboard.current;
-                    bool fighting = kb != null && (kb.wKey.isPressed || kb.sKey.isPressed) && Vector3.Dot(ship.transform.forward, tbh) < 0f;
+                    bool fighting = kb != null && !ship.Walking && (kb.wKey.isPressed || kb.sKey.isPressed) && Vector3.Dot(ship.TrueRotation * Vector3.forward, tbh) < 0f;
                     if (fighting) Survival.Damage(dt * 6f * Mathf.Pow(3800f * 12f / Mathf.Max(dbh, 300f * 12f), 0.6f), "Tidal forces tore the ship apart.");
                 }
-                if (dbh < BhR * 1.15f) { swallow = 0f; EntryFX.HazeColor = new Color(0.55f, 0.3f, 0.85f); }
+                if (dbh < BhR * 1.15f) { ship.ForceSeat(); swallow = 0f; EntryFX.HazeColor = new Color(0.55f, 0.3f, 0.85f); }
             }
 
             // asteroids
@@ -382,7 +383,7 @@ namespace Wanderer
                     if (d.sqrMagnitude > rr * rr) continue;
                     float dist = d.magnitude;
                     Vector3 n = d / Mathf.Max(dist, 0.01f);
-                    ship.transform.position = pos + n * rr;
+                    ship.SetTruePosition(pos + n * rr);
                     float vn = Vector3.Dot(v, n);
                     if (vn < 0f)
                     {
@@ -391,12 +392,14 @@ namespace Wanderer
                         EntryFX.ExtraShake = 1.2f;
                     }
                 }
-            ship.Velocity = v;
+            ship.TrueVelocity = v;
 
             // stations: E to dock
-            foreach (var st in stations)
+            StationNear = false;
+            if (!ship.Walking) foreach (var st in stations)
             {
                 if ((st.pos - p).sqrMagnitude > 420f * 420f) continue;
+                StationNear = true;
                 bool done = GameState.taken.Contains(st.id);
                 Hud.Prompt(done ? "E   Dock with the station (air, food and repairs)" : "E   Dock with the derelict station");
                 var kb = Keyboard.current;
@@ -445,6 +448,7 @@ namespace Wanderer
             ship.RefreshPlanets();
             GameState.hp = Mathf.Max(5f, GameState.hp);
             EntryFX.Haze = 0f;
+            Story.ThroughBlackHole();
             SaveSystem.Save();
         }
     }

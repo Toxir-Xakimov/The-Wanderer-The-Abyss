@@ -41,3 +41,7 @@ Thumbs.db
 # Asset Store content may not be redistributed: import it yourself (see README)
 /Assets/SpaceShuttle/
 /Assets/SpaceShuttle.meta
+
+# Blender backups and render/export output (made by the Blender scripts)
+*.blend1
+/Blender/out/

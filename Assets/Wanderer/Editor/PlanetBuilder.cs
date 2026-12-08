@@ -35,11 +35,13 @@ namespace Wanderer.EditorTools
         [MenuItem("Wanderer/Worlds/Glacia")] public static void BuildGlacia() { BuildPlanet(Glacia); }
         [MenuItem("Wanderer/Worlds/Umbra")] public static void BuildUmbra() { BuildPlanet(Umbra); }
         [MenuItem("Wanderer/Worlds/Earth")] public static void BuildEarth() { BuildPlanet(Earth); }
+        [MenuItem("Wanderer/Worlds/Launch Pad")] public static void BuildLaunchPad() { BuildPlanet(LaunchPad); }
 
         [MenuItem("Wanderer/Build Everything")]
         public static void BuildAll()
         {
             foreach (var w in AllWorlds) if (w != KeplerAsh) BuildPlanet(w);
+            BuildPlanet(LaunchPad);
             BuildSpace();
             BuildMenu();
             BuildPlanet(KeplerAsh);      // last, so the game opens on the home planet
@@ -63,26 +65,40 @@ namespace Wanderer.EditorTools
             EditorUtility.DisplayProgressBar("Wanderer", "Terrain heights", 0.2f);
             var terrain = BuildTerrain(); Mark("done BuildTerrain");
             EditorUtility.DisplayProgressBar("Wanderer", "Caves", 0.72f);
-            BuildCaves(terrain); Mark("done BuildCaves");
-            EditorUtility.DisplayProgressBar("Wanderer", "Forests", 0.76f);
-            PlantForests(terrain); Mark("done PlantForests");
-            PlantGrass(terrain); Mark("done PlantGrass");
-            EditorUtility.DisplayProgressBar("Wanderer", "Rocks", 0.8f);
-            ScatterRocks(terrain); Mark("done ScatterRocks");
+            if (!P.pad)
+            {
+                if (P.id != "Earth") { BuildCaves(terrain); Mark("done BuildCaves"); }   // Earth: no caves (the owner's call)
+                else caves.Clear();
+                EditorUtility.DisplayProgressBar("Wanderer", "Forests", 0.76f);
+                PlantForests(terrain); Mark("done PlantForests");
+                PlantGrass(terrain); Mark("done PlantGrass");
+                if (P.id == "Earth") { CutsceneBuilder.BuildEarthCity(terrain, Object.FindFirstObjectByType<FoliageField>()); Mark("done EarthCity"); }
+                EditorUtility.DisplayProgressBar("Wanderer", "Rocks", 0.8f);
+                ScatterRocks(terrain); Mark("done ScatterRocks");
+            }
             EditorUtility.DisplayProgressBar("Wanderer", "Ship", 0.85f);
-var ship = BuildShip(terrain, new Vector3(26f, 0f, 20f)); Mark("done BuildShip");
+var ship = BuildShip(terrain, P.pad ? Vector3.zero : P.id == "Earth" ? new Vector3(2f, 0f, -3f) : new Vector3(26f, 0f, 20f)); Mark("done BuildShip");   // Earth: on the city's landing pad
             EditorUtility.DisplayProgressBar("Wanderer", "Astronaut", 0.9f);
 var astronaut = BuildPlayer(terrain); Mark("done BuildPlayer");
             ship.pilot = astronaut;
-            EditorUtility.DisplayProgressBar("Wanderer", "Ship cabin and Vanguard", 0.92f);
-            var cabin = BuildInterior(ship, astronaut); Mark("done BuildInterior");
-            cabin.rover = BuildRover(ship, astronaut);
+            // no walk-in cabin and no Vanguard any more (owner's notes, Dec 2026): "Go aboard" takes the controls directly
             if (P.id == "KeplerAsh") ship.smoke = WreckSmoke(ship.transform);
-            PlacePickups(terrain);
-            EditorUtility.DisplayProgressBar("Wanderer", "Landmarks", 0.93f);
-            Landmarks(terrain);
-            EditorUtility.DisplayProgressBar("Wanderer", "Animals", 0.94f);
-            PlaceFauna(terrain);
+            if (P.pad)
+            {
+                // the game starts here, at the controls on the pad; flying off goes to space beside Earth
+                ship.startAtControls = true; ship.planetId = "Earth";
+                var site = new GameObject("Launch site").transform; site.position = new Vector3(0f, GroundY(terrain, 0f, 0f) - 1.35f, 0f);
+                site.rotation = Quaternion.Euler(0f, 145f, 0f);
+                CutsceneBuilder.PadKit(site, Gen);
+            }
+            else
+            {
+                PlacePickups(terrain);
+                EditorUtility.DisplayProgressBar("Wanderer", "Landmarks", 0.93f);
+                Landmarks(terrain);
+                EditorUtility.DisplayProgressBar("Wanderer", "Animals", 0.94f);
+                PlaceFauna(terrain);
+            }
             BuildAudio(); Mark("done BuildAudio");
             EditorUtility.DisplayProgressBar("Wanderer", "Post-processing", 0.95f);
 BuildFarGround(); Mark("done BuildFarGround");
@@ -407,6 +423,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             bool Ok(float x, float z, float clear)
             {
                 if (x * x + z * z < clear * clear || NearCaveMouth(x, z, 8f)) return false;
+                if (P.id == "Earth" && Mathf.Abs(x - CutsceneBuilder.EarthCityCx) < CutsceneBuilder.EarthCityHalf + 60f && Mathf.Abs(z) < CutsceneBuilder.EarthCityHalf + 60f) return false;      // the city
                 if (P.ocean && GroundY(t, x, z) < P.seaLevel + 0.5f) return false;
                 return true;
             }
@@ -419,7 +436,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             }
 
             // lone stones and boulders
-            int lone = Mathf.RoundToInt(1500 * (Size / 7200f));
+            int lone = Mathf.RoundToInt(1500 * (Size / 7200f) * (P.id == "Earth" ? 0.35f : 1f));
             for (int i = 0, n = 0; i < lone * 3 && n < lone; i++)
             {
                 float x = (R() - 0.5f) * span, z = (R() - 0.5f) * span;
@@ -517,9 +534,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             Transform flame; Light fl;
             ShipModel(tr, out flame, out fl);
 
-            var col = ship.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, ExplorerHeight * 0.5f + 0.8f, 0f);   // the hull (you can walk between the legs)
-            col.size = new Vector3(5.6f, ExplorerHeight - 1.6f, 5.6f);
+            // the hull's colliders come from the model (ColHull, ColInterior): you can walk in through the hatch
 
             ParticleSystem dust = null;
             var baseDust = AssetDatabase.LoadAssetAtPath<Material>("Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat");
@@ -666,7 +681,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             wi.planetName = P.name;
             wi.seaLevel = P.ocean ? P.seaLevel : float.NegativeInfinity;
             wi.gravity = P.gravity;
-            wi.breathable = P.id == "Earth" || P.id == "Verdis";
+            wi.breathable = P.earth || P.id == "Verdis";
             wi.lava = P.extraMode == "lava";
             wi.o2Mult = P.id == "Glacia" ? 1.5f : 1f;
             if (!P.ocean) return;
@@ -1085,7 +1100,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             cyc.sky = RenderSettings.skybox;
             cyc.stars = starMat;
             cyc.starDome = dome;
-            cyc.timeOfDay = 0.33f;
+            cyc.timeOfDay = P.pad ? 0.72f : 0.33f;
             cyc.skyDay = Color.Lerp(P.skyZenith, P.skyHorizon, 0.5f); cyc.horizonDay = P.skyHorizon; cyc.groundDay = P.skyBelow * 0.7f;
             cyc.zenithDay = P.skyZenith; cyc.belowDay = P.skyBelow;
             cyc.fogDay = Color.Lerp(P.skyHorizon, P.fogDay, 0.35f); cyc.fogSunset = P.fogSunset; cyc.sunNoon = P.sunNoon; cyc.sunLow = P.sunLow;
@@ -1095,10 +1110,26 @@ BuildFarGround(); Mark("done BuildFarGround");
         }
 
         // ------------------------------------------------------------------ player
+        /// <summary>The suit's materials, as the intro film made them (Generated/Intro/Suit_*.mat).</summary>
+        static Material PlayerSuitMat(string fbxName)
+        {
+            string[] keys = { "NeonCyan", "NeonViolet", "Fabric", "Shell", "Metal", "Rubber", "Dark", "Visor", "Lamp", "Led", "Screen" };
+            string file = "Suit_Other";
+            foreach (var k in keys) if (fbxName.Contains(k)) { file = "Suit_" + k; break; }
+            if (fbxName.Contains("Stripe")) file = "Suit_Stripe0";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Generated/Intro/" + file + ".mat");
+            if (m == null)
+            {
+                m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                m.SetColor("_BaseColor", new Color(0.7f, 0.72f, 0.75f)); m.SetFloat("_Smoothness", 0.3f);
+            }
+            return m;
+        }
+
         static AstronautController BuildPlayer(Terrain t)
         {
             var player = new GameObject("Astronaut");
-            player.transform.position = new Vector3(0f, GroundY(t, 0f, 0f) + 0.1f, -4f);
+            player.transform.position = new Vector3(0f, t != null ? GroundY(t, 0f, 0f) + 0.1f : 0f, -4f);     // no terrain: the space ship
             player.transform.rotation = Quaternion.Euler(0f, 40f, 0f);   // facing the ship
             var cc = player.AddComponent<CharacterController>();
             cc.height = 1.8f; cc.radius = 0.35f; cc.center = new Vector3(0f, 0.9f, 0f); cc.slopeLimit = 50f; cc.stepOffset = 0.45f;
@@ -1206,6 +1237,31 @@ BuildFarGround(); Mark("done BuildFarGround");
                 if (c != null) steps.Add(c);
             }
             ctl.footsteps = steps.ToArray();
+            // a sound set for every kind of ground (made by Tools/step_sounds.py), picked by what is under the boots
+            var sets = new List<AstronautController.StepSet>();
+            foreach (var kind in new[] { "metal", "rung", "rock", "concrete", "gravel", "grass", "soil", "snow", "ice", "ash", "sand" })
+            {
+                var clips = new List<AudioClip>();
+                for (int i = 0; i < 6; i++) { var c = AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Audio/step_" + kind + "_" + i + ".wav"); if (c != null) clips.Add(c); }
+                if (clips.Count > 0) sets.Add(new AstronautController.StepSet { kind = kind, clips = clips.ToArray() });
+            }
+            ctl.stepSets = sets.ToArray();
+            // your own body: the suit from the crew film, seen from inside the helmet (legs, arms, gloves on the rungs)
+            var suit = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Models/Crew/Astronaut_Player.fbx");
+            if (suit != null)
+            {
+                var bodyGo = new GameObject("Body"); bodyGo.transform.SetParent(player.transform, false);
+                var sm = (GameObject)Object.Instantiate(suit); sm.name = "Suit"; sm.transform.SetParent(bodyGo.transform, false);
+                sm.transform.localPosition = new Vector3(0f, 0f, -0.22f); sm.transform.localRotation = Quaternion.identity;
+                foreach (var r in sm.GetComponentsInChildren<Renderer>(true))
+                {
+                    var ms = r.sharedMaterials;
+                    for (int k = 0; k < ms.Length; k++) ms[k] = PlayerSuitMat(ms[k] != null ? ms[k].name : "");
+                    r.sharedMaterials = ms;
+                }
+                var fb = bodyGo.AddComponent<FirstPersonBody>(); fb.owner = ctl; fb.model = sm.transform;
+            }
+            else Debug.LogWarning("[Wanderer] no player suit model: no first-person body");
             ctl.clickSound = AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Audio/click.wav");
             ctl.SetFlashlight(false);
             return ctl;
@@ -1220,7 +1276,7 @@ BuildFarGround(); Mark("done BuildFarGround");
             var bloom = profile.Add<Bloom>(true);
             bloom.intensity.Override(0.55f);
             bloom.threshold.Override(1.0f);
-            bloom.scatter.Override(0.65f);
+            bloom.scatter.Override(0.65f); bloom.clamp.Override(5f);
             var ca = profile.Add<ColorAdjustments>(true);
             ca.postExposure.Override(0.35f);
             ca.contrast.Override(14f);

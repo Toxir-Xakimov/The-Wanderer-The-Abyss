@@ -125,10 +125,11 @@ namespace Wanderer
             ExtraShake = Mathf.MoveTowards(ExtraShake, 0f, Time.deltaTime * 2.5f);   // one-off jolts fade out
             hazeNow = Mathf.MoveTowards(hazeNow, Mathf.Clamp01(Haze), dt * (Haze > hazeNow ? 1.6f : 0.55f));
 
-            var hc = HazeColor; hc.a = hazeNow;
+            // the air-to-space switch fades through the deep blue-black of the upper sky, never a bright flash
+            var hc = Color.Lerp(HazeColor, new Color(0.02f, 0.03f, 0.06f), 0.78f); hc.a = hazeNow;
             hazeImg.color = hc;
             float flick = 0.85f + 0.15f * Mathf.PerlinNoise(Time.time * 9f, 0.3f);
-            plasmaImg.color = new Color(1f, 1f, 1f, plasmaNow * flick);
+            plasmaImg.color = new Color(1f, 1f, 1f, plasmaNow * flick * 0.55f);
             if (roar != null) { roar.volume = Mathf.Clamp01(plasmaNow * 1.1f + hazeNow * 0.25f); roar.pitch = 0.55f + 0.35f * plasmaNow; }
         }
 

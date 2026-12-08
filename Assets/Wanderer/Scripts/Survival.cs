@@ -148,7 +148,7 @@ namespace Wanderer
 
         void Update()
         {
-            if (GameMenu.InMenu) { root.SetActive(false); return; }
+            if (GameMenu.InMenu || GameMenu.InCutscene) { root.SetActive(false); return; }
             if (GameMenu.Paused) return;
             float dt = Time.deltaTime;
             bool space = SceneManager.GetActiveScene().name == GameState.SpaceScene;
@@ -197,7 +197,7 @@ namespace Wanderer
             }
 
             // gauges
-            root.SetActive(!GameMenu.InMenu);
+            root.SetActive(!GameMenu.InMenu && !GameMenu.InCutscene);
             gauges[4].SetActive(GameState.upgrades.Contains("jetpack"));
             float[] v = { GameState.hp, GameState.o2, GameState.food, GameState.fuel, GameState.jet };
             for (int i = 0; i < 5; i++)
@@ -207,7 +207,7 @@ namespace Wanderer
                 float blink = low ? 0.55f + 0.45f * Mathf.Sin(Time.time * 8f) : 1f;
                 fills[i].color = new Color(Col[i].r, Col[i].g, Col[i].b, blink);
             }
-            counters.text = (GameState.repaired ? "" : "SCRAP " + GameState.scrap + " / " + GameState.ScrapNeeded + "\n")
+            counters.text = ""
                           + (GameState.fuelCrystals > 0 ? "FUEL CRYSTALS " + GameState.fuelCrystals + "\n" : "")
                           + (GameState.coil && !GameState.coilInstalled ? "WARP COIL aboard\n" : "")
                           + (GameState.salvage > 0 ? "SALVAGE " + GameState.salvage : "");

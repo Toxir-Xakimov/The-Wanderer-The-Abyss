@@ -250,155 +250,182 @@ namespace Wanderer.EditorTools
         }
 
         /// <summary>
-        /// Builds Explorer-01 under 'tr': a 25.6 m hexagonal-prism lander with a pointed nose, standing on four
-        /// multi-jointed landing legs. Cockpit windows near the top, a climbing ladder up the front face to the hatch,
-        /// thruster bays round the base and five engine bells underneath. Nose along +Y, pads at y = 0, front = +Z.
+        /// Builds the Wanderer (2303) under 'tr' from the Blender model (Models/Ship/WandererShip.fbx, Blender/ship2303.py):
+        /// a 25.6 m silver lander with a cockpit near the nose, a ladder up the front to the hatch and four hydraulic
+        /// landing legs that fold up in flight. Nose along +Y, feet at y = 0, front (ladder) = +Z.
         /// 'flame' is the exhaust holder the controllers scale with thrust; 'fl' the engine light.
         /// </summary>
         static void ShipModel(Transform tr, out Transform flame, out Light fl)
         {
             ShuttleParts();
-            hexPlate = LoadOr("HexPlate", () => FacetLathe("HexPlate", new[] { new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, -0.5f), new Vector2(0f, -0.5f) }, 6, 0f, 0f));
-            var body = new GameObject("Hull").transform;
-            body.SetParent(tr, false);
-
-            // ---- hull: hexagonal prism, flared skirt, faceted nose
-            Part(body, "Hull", LoadOr("ExplorerHull", () => FacetLathe("ExplorerHull", ExplorerProfile, 6, 0f)), sHull, Vector3.zero, Vector3.zero, Vector3.one);
-            Part(body, "Base plate", LoadOr("ExplorerBase", () => FacetLathe("ExplorerBase", new[] { new Vector2(2.5f, 1.56f), new Vector2(0f, 1.56f) }, 6, 0f, 6f)), sBelly, Vector3.zero, Vector3.zero, Vector3.one);
-            var band = LoadOr("ExplorerBand", () => FacetLathe("ExplorerBand", new[] { new Vector2(1f, -0.5f), new Vector2(1f, 0.5f) }, 6, 0f));
-            foreach (var b in new[] { new Vector3(3.2f, 0.16f, 3.36f), new Vector3(8.8f, 0.14f, 3.36f), new Vector3(15.5f, 0.18f, 3.36f) })
-                Part(body, "Panel band", band, sTrim, new Vector3(0f, b.x, 0f), Vector3.zero, new Vector3(b.z, b.y, b.z));
-            Part(body, "Accent band", band, sAccent, new Vector3(0f, 12.4f, 0f), Vector3.zero, new Vector3(3.345f, 0.45f, 3.345f));
-            Part(body, "Nose band", band, sTrim, new Vector3(0f, 21.2f, 0f), Vector3.zero, new Vector3(2.27f, 0.12f, 2.27f));
-            // vertical seams down the corners
-            for (int j = 0; j < 6; j++)
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Models/Ship/WandererShip.fbx");
+            var g = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);   // so legs, doors and engines can hang from their own hinges
+            g.name = "Wanderer (model)";
+            g.transform.position = Vector3.zero; g.transform.rotation = Quaternion.identity; g.transform.localScale = Vector3.one;
+            foreach (var r in g.GetComponentsInChildren<Renderer>())
             {
-                float a = j * 60f * Mathf.Deg2Rad;
-                Part(body, "Corner seam", Cube, sTrim, new Vector3(Mathf.Cos(a) * 3.31f, 9.4f, Mathf.Sin(a) * 3.31f), new Vector3(0f, -j * 60f, 0f), new Vector3(0.09f, 12.4f, 0.09f));
+                var ms = r.sharedMaterials;
+                for (int k = 0; k < ms.Length; k++) ms[k] = ShipMat(ms[k] != null ? ms[k].name : "");
+                r.sharedMaterials = ms;
+                r.shadowCastingMode = ShadowCastingMode.On;
             }
-
-            // ---- cockpit windows: hexagonal frames, two forward and one each side, plus a small top light
-            void Window(int k, float y, float side, float w, float h)
-            {
-                Quaternion q;
-                Vector3 p = OnFace(k, y, side, 0.03f, out q);
-                var fr = Part(body, "Window frame", hexPlate, sTrim, p, Vector3.zero, new Vector3(w + 0.22f, 0.08f, h + 0.22f));
-                fr.transform.localRotation = q * Quaternion.Euler(90f, 0f, 0f);
-                var gl = Part(body, "Window", hexPlate, sGlass, OnFace(k, y, side, 0.08f, out q), Vector3.zero, new Vector3(w, 0.06f, h));
-                gl.transform.localRotation = q * Quaternion.Euler(90f, 0f, 0f);
-            }
-            Window(1, 18.3f, -0.72f, 1.05f, 0.9f); Window(1, 18.3f, 0.72f, 1.05f, 0.9f);
-            Window(1, 19.55f, 0f, 0.6f, 0.5f);
-            Window(0, 18.2f, 0f, 1.0f, 0.85f); Window(2, 18.2f, 0f, 1.0f, 0.85f);
-            foreach (int k in new[] { 0, 2, 3, 5 }) Window(k, 10.6f, 0f, 0.55f, 0.55f);       // habitation deck portholes
-
-            // ---- hatch on the front face and the climbing ladder up to it
-            {
-                Quaternion q;
-                var h = Part(body, "Hatch frame", Cube, sTrim, OnFace(1, 14.6f, 0f, 0.03f, out q), Vector3.zero, new Vector3(1.5f, 2.2f, 0.08f)); h.transform.localRotation = q;
-                h = Part(body, "Hatch", Cube, sHull, OnFace(1, 14.6f, 0f, 0.07f, out q), Vector3.zero, new Vector3(1.25f, 1.95f, 0.05f)); h.transform.localRotation = q;
-                h = Part(body, "Hatch light", Cube, sNav, OnFace(1, 15.8f, 0f, 0.06f, out q), Vector3.zero, new Vector3(0.9f, 0.06f, 0.05f)); h.transform.localRotation = q;
-                h = Part(body, "Hatch handle", Cube, sAccent, OnFace(1, 14.5f, 0.45f, 0.12f, out q), Vector3.zero, new Vector3(0.08f, 0.4f, 0.08f)); h.transform.localRotation = q;
-                foreach (float sx in new[] { -0.36f, 0.36f })
+            foreach (var r in g.GetComponentsInChildren<Renderer>())
+                if (r.name.StartsWith("Cabin")) { r.shadowCastingMode = ShadowCastingMode.Off; r.enabled = false; }
+            // collision shapes from the model (outer hull with the hatch opening, the decks, walls and furniture): invisible
+            foreach (var mf in g.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.name.StartsWith("Col"))
                 {
-                    Strut(body, "Ladder rail", shuttleCyl, sTrim, OnFace(1, 3.4f, sx, 0.24f, out q), OnFace(1, 13.4f, sx, 0.24f, out q), 0.07f);
-                    Strut(body, "Ladder rail", shuttleCyl, sTrim, OnFace(1, 3.4f, sx, 0.24f, out q), new Vector3(-sx, 0.9f, 3.15f), 0.07f);
+                    var mc = mf.gameObject.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh;
+                    var mr = mf.GetComponent<MeshRenderer>(); if (mr != null) Object.DestroyImmediate(mr);
                 }
-                for (float y = 1.2f; y < 13.4f; y += 0.4f)
-                {
-                    Vector3 c = y > 3.4f ? OnFace(1, y, 0f, 0.24f, out q) : Vector3.Lerp(new Vector3(0f, 0.9f, 3.15f), OnFace(1, 3.4f, 0f, 0.24f, out q), (y - 0.9f) / 2.5f);
-                    Part(body, "Ladder rung", shuttleCyl, sTrim, c, new Vector3(0f, 0f, 90f), new Vector3(0.05f, 0.36f, 0.05f));
-                }
+            // turn the model so its front (the ladder, marked by the "Front" empty) faces +Z, then stand it on y = 0
+            var front = FindDeepT(g.transform, "Front");
+            if (front != null)
+            {
+                Vector3 f = front.position; f.y = 0f;
+                if (f.sqrMagnitude > 0.01f) g.transform.rotation = Quaternion.FromToRotation(f.normalized, Vector3.forward) * g.transform.rotation;
             }
+            Bounds b = default; bool first = true;
+            foreach (var r in g.GetComponentsInChildren<Renderer>()) { if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds); }
+            g.transform.position = new Vector3(-b.center.x, -b.min.y, -b.center.z);
+            Debug.Log("[Wanderer] ship model size " + b.size);
 
-            // ---- four multi-jointed landing legs on hip pivots (they fold up against the hull in flight)
+            // the legs hang from pivots at their hips (so the rig can swing them up against the hull)
             var legPivots = new List<Transform>(); var legFolded = new List<Quaternion>();
             for (int i = 0; i < 4; i++)
             {
-                float phi = (45f + 90f * i) * Mathf.Deg2Rad;
-                Vector3 d = new Vector3(Mathf.Cos(phi), 0f, Mathf.Sin(phi));
-                Vector3 hip = d * 3.05f + Vector3.up * 7.2f;
-                var fair = Part(body, "Leg fairing", Cube, sBelly, d * 3.12f + Vector3.up * 5.4f, Vector3.zero, new Vector3(1.3f, 5.0f, 0.14f));
-                fair.transform.localRotation = Quaternion.LookRotation(d);
-                var leg = new GameObject("Landing leg " + i).transform;
-                leg.SetParent(body, false); leg.localPosition = hip;
-                Vector3 knee = d * 3.25f - Vector3.up * 1.2f, foot = d * 5.55f - Vector3.up * 6.65f;      // relative to the hip
-                Strut(leg, "Upper strut", Cube, sTrim, Vector3.zero, knee, 0.5f);
-                Strut(leg, "Lower strut", shuttleCyl, sHull, knee, foot, 0.42f);
-                Strut(leg, "Lower sleeve", shuttleCyl, sTrim, knee, Vector3.Lerp(knee, foot, 0.45f), 0.5f);
-                Vector3 jack0 = d * 0.1f - Vector3.up * 4.2f, jack1 = Vector3.Lerp(knee, foot, 0.4f);
-                Strut(leg, "Hydraulic ram", shuttleCyl, sNozzle, jack0, Vector3.Lerp(jack0, jack1, 0.55f), 0.3f);
-                Strut(leg, "Hydraulic rod", shuttleCyl, sHull, Vector3.Lerp(jack0, jack1, 0.5f), jack1, 0.16f);
-                Part(leg, "Hip joint", Ball, sTrim, Vector3.zero, Vector3.zero, Vector3.one * 0.7f);
-                Part(leg, "Knee joint", Ball, sTrim, knee, Vector3.zero, Vector3.one * 0.62f);
-                Part(leg, "Ankle", Ball, sTrim, foot, Vector3.zero, Vector3.one * 0.5f);
-                Part(leg, "Foot pad", shuttleCyl, sTrim, new Vector3(foot.x, 0.14f - 7.2f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(1.8f, 0.14f, 1.8f));
-                Part(leg, "Pad rim", shuttleCyl, sBelly, new Vector3(foot.x, 0.04f - 7.2f, foot.z) + d * 0.15f, Vector3.zero, new Vector3(2.0f, 0.04f, 2.0f));
-                Part(leg, "Knee light", Ball, i % 2 == 0 ? sNavR : sNavG, knee + Vector3.up * 0.4f, Vector3.zero, Vector3.one * 0.16f);
-                // stowed: swung up about the hip until the leg lies along the hull, foot up
-                Vector3 axis = new Vector3(-d.z, 0f, d.x);
-                Quaternion qa = Quaternion.AngleAxis(138f, axis), qb = Quaternion.AngleAxis(-138f, axis);
-                legPivots.Add(leg); legFolded.Add((qa * foot).y > (qb * foot).y ? qa : qb);
+                var leg = FindDeepT(g.transform, "Leg" + i);
+                if (leg == null) continue;
+                var pivot = new GameObject("Leg pivot " + i).transform;
+                pivot.position = leg.position; pivot.rotation = Quaternion.identity;
+                Bounds lb = default; bool lf = true;
+                foreach (var r in leg.GetComponentsInChildren<Renderer>()) { if (lf) { lb = r.bounds; lf = false; } else lb.Encapsulate(r.bounds); }
+                pivot.SetParent(g.transform, true);
+                leg.SetParent(pivot, true);
+                Vector3 d = pivot.position; d.y = 0f; d.Normalize();                       // outward from the hull
+                Vector3 foot = FootPoint(leg) - pivot.position;
+                legPivots.Add(pivot); legFolded.Add(Quaternion.FromToRotation(foot, Vector3.down));    // swung in to hang straight down
             }
-
-            // ---- thruster bays round the base: hinged doors that swing open while the engines run
-            var doorPivots = new List<Transform>(); var doorOpen = new List<Quaternion>();
-            foreach (int k in new[] { 0, 2, 3, 5 })
-            {
-                Quaternion q;
-                var bay = Part(body, "Thruster bay", Cube, sDark0(), OnFace(k, 2.75f, 0f, 0.02f, out q), Vector3.zero, new Vector3(1.4f, 0.55f, 0.04f)); bay.transform.localRotation = q;
-                foreach (float sd in new[] { -0.4f, 0.4f })
+            // the two doors over each leg's slot in the hull swing outwards on their outer edges
+            var legDoorPivots = new List<Transform>(); var legDoorOpen = new List<Quaternion>();
+            for (int i = 0; i < 4; i++)
+                foreach (string ab in new[] { "a", "b" })
                 {
-                    var noz = Part(body, "Bay nozzle", shuttleNozzle, sNozzle, OnFace(k, 2.75f, sd, 0.03f, out q), Vector3.zero, Vector3.one * 0.25f);
-                    noz.transform.localRotation = q * Quaternion.Euler(-90f, 0f, 0f);
+                    var door = FindDeepT(g.transform, "LegDoor" + i + ab);
+                    if (door == null) continue;
+                    var pivot = new GameObject("Leg door pivot " + i + ab).transform;
+                    pivot.position = door.position; pivot.rotation = Quaternion.identity;
+                    pivot.SetParent(g.transform, true); door.SetParent(pivot, true);
+                    var db = door.GetComponent<Renderer>().bounds;
+                    Vector3 c = db.center - pivot.position; c.y = 0f;
+                    Vector3 outw = pivot.position; outw.y = 0f; outw.Normalize();
+                    Quaternion qa = Quaternion.AngleAxis(100f, Vector3.up), qb = Quaternion.AngleAxis(-100f, Vector3.up);
+                    legDoorPivots.Add(pivot); legDoorOpen.Add(Vector3.Dot(qa * c, outw) > Vector3.Dot(qb * c, outw) ? qa : qb);
                 }
-                var mount = new GameObject("Bay door mount").transform; mount.SetParent(body, false);
-                mount.localPosition = OnFace(k, 3.03f, 0f, 0.09f, out q); mount.localRotation = q;
-                var hinge = new GameObject("Bay door").transform; hinge.SetParent(mount, false);
-                Part(hinge, "Door panel", Cube, sHull, new Vector3(0f, -0.28f, 0f), Vector3.zero, new Vector3(1.45f, 0.56f, 0.05f));
-                Part(hinge, "Door seam", Cube, sTrim, new Vector3(0f, -0.28f, 0.03f), Vector3.zero, new Vector3(0.05f, 0.56f, 0.02f));
-                doorPivots.Add(hinge); doorOpen.Add(Quaternion.Euler(-75f, 0f, 0f));
-            }
+            // the bay doors swing open on their outer edge (down and out); closed as built
+            var doorPivots = new List<Transform>(); var doorOpen = new List<Quaternion>();
             for (int i = 0; i < 4; i++)
             {
-                float a = (45f + 90f * i) * Mathf.Deg2Rad;
-                Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                var rcs = Part(body, "RCS quad", Cube, sTrim, d * (HullR(20.6f) * 0.9f + 0.12f) + Vector3.up * 20.6f, Vector3.zero, new Vector3(0.35f, 0.35f, 0.35f));
-                rcs.transform.localRotation = Quaternion.LookRotation(d);
+                var door = FindDeepT(g.transform, "Door" + i);
+                if (door == null) continue;
+                var pivot = new GameObject("Door pivot " + i).transform;
+                pivot.position = door.position; pivot.rotation = Quaternion.identity;
+                pivot.SetParent(g.transform, true); door.SetParent(pivot, true);
+                Vector3 d = pivot.position; d.y = 0f; d.Normalize();
+                Vector3 axis = new Vector3(-d.z, 0f, d.x);
+                Quaternion qa = Quaternion.AngleAxis(110f, axis), qb = Quaternion.AngleAxis(-110f, axis);
+                doorPivots.Add(pivot); doorOpen.Add((qa * -d).y < (qb * -d).y ? qa : qb);   // the door's inner tip swings down
             }
-
-            // ---- five engine bells under the base
-            Vector3[] bells = { new Vector3(0f, 1.55f, 0f), new Vector3(1.35f, 1.55f, 1.35f), new Vector3(-1.35f, 1.55f, 1.35f), new Vector3(1.35f, 1.55f, -1.35f), new Vector3(-1.35f, 1.55f, -1.35f) };
-            for (int i = 0; i < bells.Length; i++)
-            {
-                float s = i == 0 ? 1.45f : 1.15f;
-                Part(body, "Engine bell", shuttleNozzle, sNozzle, bells[i], Vector3.zero, Vector3.one * s);
-                Part(body, "Bell heat", shuttleDisc, sHeat, bells[i] + Vector3.down * 0.9f * s, new Vector3(180f, 0f, 0f), Vector3.one * 1.25f * s);
-            }
-
-            // ---- antenna on the nose tip
-            Part(body, "Antenna", shuttleCyl, sTrim, new Vector3(0f, 26.2f, 0f), Vector3.zero, new Vector3(0.07f, 0.65f, 0.07f));
-            Part(body, "Antenna tip", Ball, sNavR, new Vector3(0f, 26.9f, 0f), Vector3.zero, Vector3.one * 0.14f);
-            foreach (var r in body.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = ShadowCastingMode.On;
+            g.transform.SetParent(tr, false);
+            // the engines ride on a slide: up into the bay when landed
+            var engPivot = new GameObject("Engine slide").transform; engPivot.SetParent(tr, false);
+            var engines = FindDeepT(g.transform, "Engines");
+            if (engines != null) engines.SetParent(engPivot, true);
 
             var rig = tr.gameObject.AddComponent<LegRig>();
             rig.legs = legPivots.ToArray(); rig.folded = legFolded.ToArray();
+            rig.legRest = legPivots.ConvertAll(p => p.localPosition).ToArray(); rig.legSlide = new Vector3(0f, 4f, 0f);
+            rig.legDoors = legDoorPivots.ToArray(); rig.legDoorOpen = legDoorOpen.ToArray();
             rig.bayDoors = doorPivots.ToArray(); rig.bayOpen = doorOpen.ToArray();
-            var lad = tr.gameObject.AddComponent<Ladder>();
-            lad.bottom = new Vector3(0f, 0.9f, 3.2f); lad.top = new Vector3(0f, 13.4f, 3.12f); lad.outward = Vector3.forward;
+            rig.engines = engPivot; rig.engineTravel = 2.2f;
+            // the hatch: the door hangs from a hinge on its edge and swings out
+            HatchDoor hatch = null;
+            var doorT = FindDeepT(g.transform, "HatchDoor");
+            if (doorT != null)
+            {
+                var hp = new GameObject("Hatch hinge").transform;
+                hp.position = doorT.position; hp.rotation = tr.rotation;
+                hp.SetParent(g.transform, true); doorT.SetParent(hp, true);
+                doorT.gameObject.AddComponent<BoxCollider>();
+                hatch = tr.gameObject.AddComponent<HatchDoor>();
+                hatch.hinge = hp;
+                var db = doorT.GetComponent<Renderer>().bounds;
+                Vector3 c = tr.InverseTransformVector(db.center - hp.position); c.y = 0f;
+                Vector3 outw = tr.InverseTransformPoint(hp.position); outw.y = 0f; outw.Normalize();
+                Quaternion qa = Quaternion.AngleAxis(100f, Vector3.up), qb = Quaternion.AngleAxis(-100f, Vector3.up);
+                hatch.openRot = Vector3.Dot(qa * c, outw) > Vector3.Dot(qb * c, outw) ? qa : qb;
+                // round 9: a sealed plug door - the hinge arms push it straight out first, then it swings; two locking wheels
+                Vector3 wOut = hp.position - tr.position; wOut -= tr.up * Vector3.Dot(wOut, tr.up); wOut.Normalize();
+                hatch.pushOut = g.transform.InverseTransformVector(wOut * 0.45f);
+                hatch.wheelAxis = doorT.InverseTransformDirection(wOut).normalized;
+                var wheelList = new List<Transform>();
+                foreach (var wn in new[] { "HatchWheel", "HatchWheelIn" })
+                {
+                    var wt = FindDeepT(g.transform, wn);
+                    if (wt != null) { wt.SetParent(doorT, true); wheelList.Add(wt); }
+                }
+                hatch.wheels = wheelList.ToArray();
+                var use = FindDeepT(g.transform, "HatchUse");
+                hatch.use = use != null ? tr.InverseTransformPoint(use.position) : new Vector3(0f, 17.7f, 2.9f);
+            }
+            // ladders: up the hull to the hatch, and inside from deck to deck (marked by empties in the model)
+            foreach (var tag in new[] { "LadOut", "LadA", "LadB" })
+            {
+                Transform B = FindDeepT(g.transform, tag + "_B"), T = FindDeepT(g.transform, tag + "_T"), O = FindDeepT(g.transform, tag + "_O"), X = FindDeepT(g.transform, tag + "_X");
+                if (B == null || T == null || O == null || X == null) { Debug.LogWarning("[Wanderer] ladder marks missing: " + tag); continue; }
+                var lg = new GameObject("Ladder " + tag); lg.transform.SetParent(tr, false);
+                var lad = lg.AddComponent<Ladder>();
+                lad.bottom = tr.InverseTransformPoint(B.position); lad.top = tr.InverseTransformPoint(T.position);
+                lad.outward = tr.InverseTransformDirection(O.position - B.position).normalized;
+                lad.exit = tr.InverseTransformPoint(X.position); lad.hasExit = true;
+                if (tag == "LadOut") lad.door = hatch;
+            }
+            // the deck lamps (on only while you are aboard) and the turning hologram in the science bay
+            for (int k = 0; k < 4; k++)
+            {
+                var lt = FindDeepT(g.transform, "CabinLamp" + k);
+                if (lt == null) continue;
+                var l = lt.gameObject.AddComponent<Light>();
+                l.type = LightType.Point; l.color = new Color(1f, 0.88f, 0.72f); l.range = 4.8f; l.intensity = 1.5f; l.shadows = LightShadows.None; l.enabled = false;
+            }
+            var holoT = FindDeepT(g.transform, "CabinHolo");
+            if (holoT != null) holoT.gameObject.AddComponent<Spin>().degreesPerSecond = new Vector3(0f, 0f, 18f);
 
+            // the cabin lamps (on only in the cockpit view)
+            var cabLamp = FindDeepT(g.transform, "CabinLamp");
+            if (cabLamp != null)
+            {
+                var l1 = cabLamp.gameObject.AddComponent<Light>();
+                l1.type = LightType.Point; l1.color = new Color(0.85f, 0.92f, 1f); l1.range = 5.5f; l1.intensity = 1.4f; l1.shadows = LightShadows.None; l1.enabled = false;
+                var l2 = new GameObject("CabinLamp console").AddComponent<Light>();
+                l2.transform.SetParent(cabLamp, false); l2.transform.localPosition = Vector3.zero;
+                l2.transform.position = cabLamp.position + tr.forward * 1.3f - tr.up * 1.3f;
+                l2.type = LightType.Point; l2.color = new Color(0.35f, 0.75f, 1f); l2.range = 2.6f; l2.intensity = 0.9f; l2.shadows = LightShadows.None; l2.enabled = false;
+            }
             var lampGo = new GameObject("Beacon");
             lampGo.transform.SetParent(tr, false);
             lampGo.transform.localPosition = new Vector3(0f, 26.4f, 0f);
             var lamp = lampGo.AddComponent<Light>();
             lamp.type = LightType.Point; lamp.color = new Color(1f, 0.45f, 0.2f); lamp.range = 14f; lamp.intensity = 2f;
 
-            // ---- exhaust: the holder the controllers scale with thrust (y only); plumes point down
+            // ---- exhaust: the holder the controllers scale with thrust (y only); plumes point down from the five bells
+            Vector3[] bells = { Vector3.zero, new Vector3(1.35f, 0f, 1.35f), new Vector3(-1.35f, 0f, 1.35f), new Vector3(1.35f, 0f, -1.35f), new Vector3(-1.35f, 0f, -1.35f) };
             var holder = new GameObject("Engine flame");
-            holder.transform.SetParent(tr, false);
-            holder.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+            holder.transform.SetParent(engPivot, false);
+            holder.transform.localPosition = new Vector3(0f, 0.7f, 0f);
             for (int i = 0; i < bells.Length; i++)
-                Thruster(holder.transform, new Vector3(bells[i].x, 0f, bells[i].z), Quaternion.LookRotation(Vector3.down, Vector3.forward), i == 0 ? 1.5f : 1.2f);
+                Thruster(holder.transform, bells[i], Quaternion.LookRotation(Vector3.down, Vector3.forward), i == 0 ? 1.6f : 1.1f);
             flame = holder.transform;
             holder.SetActive(false);                       // the controllers switch it on with thrust
 
@@ -421,12 +448,238 @@ namespace Wanderer.EditorTools
             }
 
             var flGo = new GameObject("Engine light");
-            flGo.transform.SetParent(tr, false);
+            flGo.transform.SetParent(engPivot, false);
             flGo.transform.localPosition = new Vector3(0f, 0.4f, 0f);
             fl = flGo.AddComponent<Light>();
             fl.type = LightType.Point; fl.color = new Color(0.7f, 0.8f, 1f); fl.range = 26f; fl.intensity = 0f; fl.enabled = false;
         }
 
+        /// <summary>The cabin's materials (Blender names Cab_*): soft panels, dark trim, lit screens, light strips, glass.</summary>
+        static Material CabinMat(string n)
+        {
+            if (!AssetDatabase.IsValidFolder(ShipMatDir)) AssetDatabase.CreateFolder(Root + "/Generated", "Ship");
+            string key = n.Split('.')[0];
+            string path = ShipMatDir + "/" + key + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            bool fresh = m == null;
+            if (fresh) m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = key };
+            Color c = new Color(0.6f, 0.6f, 0.6f); float sm = 0.4f, me = 0f; Color? emit = null; Texture2D tex = null;
+            switch (key)
+            {
+                case "Cab_Panel": c = new Color(0.62f, 0.63f, 0.62f); sm = 0.35f; break;
+                case "Cab_Trim": c = new Color(0.07f, 0.075f, 0.085f); sm = 0.55f; me = 0.6f; break;
+                case "Cab_Floor": c = new Color(0.11f, 0.115f, 0.12f); sm = 0.3f; me = 0.4f; break;
+                case "Cab_Seat": c = new Color(0.05f, 0.05f, 0.058f); sm = 0.3f; break;
+                case "Cab_Screen": c = Color.white; sm = 0.3f; tex = ScreenAtlas(); emit = new Color(1.6f, 1.6f, 1.6f); break;
+                case "Cab_Light": c = new Color(0.6f, 0.9f, 1f); sm = 0.5f; emit = new Color(0.5f, 1.3f, 1.8f); break;
+                case "Cab_Amber": c = new Color(1f, 0.55f, 0.15f); sm = 0.5f; emit = new Color(1.3f, 0.5f, 0.08f); break;
+                case "Cab_Glass": c = new Color(0.7f, 0.82f, 0.9f, 0.08f); sm = 0.97f; break;
+                case "Cab_Yellow": c = new Color(0.8f, 0.6f, 0.06f); sm = 0.4f; break;
+                case "Cab_White": c = new Color(0.8f, 0.81f, 0.8f); sm = 0.45f; break;
+                case "Cab_Holo": c = new Color(0.3f, 0.8f, 1f, 0.07f); sm = 0.5f; emit = new Color(0.12f, 0.45f, 0.75f); break;
+                case "Cab_Fabric": c = new Color(0.07f, 0.075f, 0.08f); sm = 0.1f; break;
+                case "Cab_Plant": c = new Color(0.12f, 0.36f, 0.08f); sm = 0.3f; break;
+                case "Cab_Warm": c = new Color(1f, 0.85f, 0.6f); sm = 0.5f; emit = new Color(2.2f, 1.75f, 1.1f); break;
+            }
+            Texture2D nrm = null;
+            if (key == "Cab_Panel")                       // worn metal panels with rivets (the hull's texture, darker)
+            {
+                c = new Color(0.62f, 0.63f, 0.62f); me = 0.35f; sm = 0.4f;
+                tex = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Models/Ship/ship_metal_albedo.png");
+                nrm = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Models/Ship/ship_metal_normal.png");
+            }
+            if (key == "Cab_Floor") { tex = GrateTex(); c = Color.white; }
+            m.SetColor("_BaseColor", c); m.SetFloat("_Smoothness", sm); m.SetFloat("_Metallic", me);
+            m.SetTexture("_BaseMap", tex);
+            if (nrm != null) { m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP"); }
+            // indoors: no sky reflections (the probe outside would wash the screens out in sunlight)
+            m.SetFloat("_EnvironmentReflections", 0f); m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            if (key == "Cab_Screen" || key == "Cab_Light" || key == "Cab_Amber") { m.SetFloat("_SpecularHighlights", 0f); m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF"); }
+            if (emit.HasValue)
+            {
+                m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", emit.Value);
+                m.SetTexture("_EmissionMap", key == "Cab_Screen" ? tex : null);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            if (key == "Cab_Glass" || key == "Cab_Holo")
+            {
+                m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+                m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetFloat("_ZWrite", 0f); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.renderQueue = 3000;
+                m.SetOverrideTag("RenderType", "Transparent"); m.SetShaderPassEnabled("ShadowCaster", false);
+            }
+            if (fresh) AssetDatabase.CreateAsset(m, path); else EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Floor grating: a 4 m tile of 10 cm cells, dark holes between worn bars.</summary>
+        static Texture2D GrateTex()
+        {
+            string path = ShipMatDir + "/CabinGrate.png";
+            var have = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (have != null) return have;
+            const int N = 1024; var px = new Color32[N * N]; var rnd = new System.Random(7);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int cx = x % 26, cy = y % 26;                                 // ~10 cm cells
+                    bool bar = cx < 6 || cy < 6;
+                    bool plate = ((x / 256) + (y / 256)) % 2 == 0 && ((x % 256) < 4 || (y % 256) < 4);   // plate seams every metre
+                    float n = (float)rnd.NextDouble() * 0.08f + Mathf.PerlinNoise(x * 0.01f, y * 0.01f) * 0.12f;
+                    float v = plate ? 0.08f : bar ? 0.34f + n : 0.05f + n * 0.3f;
+                    byte b = (byte)(Mathf.Clamp01(v) * 255);
+                    px[y * N + x] = new Color32(b, b, (byte)Mathf.Min(255, b + 4), 255);
+                }
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, true); tex.SetPixels32(px); tex.Apply();
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG()); AssetDatabase.ImportAsset(path);
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter; if (ti != null) { ti.anisoLevel = 8; ti.SaveAndReimport(); }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>Four cockpit displays in one 1024 texture: a terrain map, a radar, flight graphs and system bars.</summary>
+        static Texture2D ScreenAtlas()
+        {
+            string path = ShipMatDir + "/CabinScreens.png";
+            var have = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (have != null) return have;
+            const int N = 1024, H = 512;
+            var px = new Color32[N * N];
+            var rnd = new System.Random(2303);
+            Color32 bg = new Color32(4, 12, 22, 255), grid = new Color32(14, 40, 62, 255), cy = new Color32(70, 200, 255, 255),
+                    am = new Color32(255, 170, 60, 255), gr = new Color32(90, 255, 170, 255), dim = new Color32(30, 90, 130, 255);
+            void Set(int x, int y, Color32 c) { if (x >= 0 && y >= 0 && x < N && y < N) px[y * N + x] = c; }
+            void Rect(int x0, int y0, int w, int h, Color32 c) { for (int y = y0; y < y0 + h; y++) for (int x = x0; x < x0 + w; x++) Set(x, y, c); }
+            for (int q = 0; q < 4; q++)
+            {
+                int ox = (q % 2) * H, oy = (q / 2) * H;
+                Rect(ox, oy, H, H, bg);
+                for (int k = 0; k < H; k += 32) { Rect(ox + k, oy, 1, H, grid); Rect(ox, oy + k, H, 1, grid); }
+                Rect(ox + 6, oy + 6, H - 12, 2, dim); Rect(ox + 6, oy + H - 8, H - 12, 2, dim); Rect(ox + 6, oy + 6, 2, H - 12, dim); Rect(ox + H - 8, oy + 6, 2, H - 12, dim);
+                // a header line of "text"
+                for (int x = 20; x < H - 20; x += rnd.Next(10, 26)) Rect(ox + x, oy + H - 34, rnd.Next(5, 14), 9, q == 3 ? am : cy);
+                if (q == 0)          // terrain contour map with a route
+                {
+                    for (int y = 30; y < H - 50; y++) for (int x = 20; x < H - 20; x++)
+                    {
+                        float h = Mathf.PerlinNoise(x * 0.012f + 3f, y * 0.012f + 7f) * 10f;
+                        if (Mathf.Abs(h - Mathf.Round(h)) < 0.05f) Set(ox + x, oy + y, Mathf.Round(h) % 3 == 0 ? cy : dim);
+                    }
+                    int px0 = 60, py0 = 60;
+                    for (int t = 0; t < 400; t++) { int x = px0 + t, y = py0 + (int)(Mathf.Sin(t * 0.02f) * 60 + t * 0.6f); Rect(ox + x, oy + y, 3, 3, am); }
+                    Rect(ox + 300, oy + 290, 14, 14, gr);
+                }
+                else if (q == 1)     // radar sweep
+                {
+                    int cx = ox + H / 2, cyy = oy + H / 2 - 16;
+                    for (int y = -220; y <= 220; y++) for (int x = -220; x <= 220; x++)
+                    {
+                        float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x);
+                        if (r > 210) continue;
+                        if (Mathf.Abs(r % 52f) < 1.2f || Mathf.Abs(x) < 1 || Mathf.Abs(y) < 1) Set(cx + x, cyy + y, dim);
+                        float sweep = Mathf.Repeat(a - 0.6f, Mathf.PI * 2f);
+                        if (sweep < 0.9f) { byte g = (byte)(140 * (1f - sweep / 0.9f)); Set(cx + x, cyy + y, new Color32(10, g, (byte)(g * 0.7f), 255)); }
+                    }
+                    for (int k = 0; k < 9; k++) { float a = (float)rnd.NextDouble() * 6.28f, r = 40 + (float)rnd.NextDouble() * 160; Rect(cx + (int)(Mathf.Cos(a) * r) - 4, cyy + (int)(Mathf.Sin(a) * r) - 4, 8, 8, k % 3 == 0 ? am : gr); }
+                }
+                else if (q == 2)     // flight graphs
+                {
+                    for (int line = 0; line < 3; line++)
+                    {
+                        Color32 c = line == 0 ? cy : line == 1 ? gr : am; float ph = (float)rnd.NextDouble() * 6f;
+                        for (int x = 24; x < H - 24; x++)
+                        {
+                            int y = 90 + line * 120 + (int)(Mathf.Sin(x * 0.03f + ph) * 30 + Mathf.Sin(x * 0.11f + ph) * 10);
+                            Rect(ox + x, oy + y, 2, 3, c);
+                        }
+                    }
+                }
+                else                 // system bars + status lights
+                {
+                    for (int b = 0; b < 8; b++)
+                    {
+                        int y = oy + 50 + b * 52, len = 120 + rnd.Next(0, 300);
+                        Rect(ox + 30, y, 440, 26, grid);
+                        Rect(ox + 30, y, len, 26, b == 5 ? am : b % 2 == 0 ? cy : gr);
+                    }
+                }
+            }
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, true);
+            tex.SetPixels32(px); tex.Apply();
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            AssetDatabase.ImportAsset(path);
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti != null) { ti.anisoLevel = 8; ti.SaveAndReimport(); }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>The middle of a landing leg's foot pad (its lowest vertices), in world space.</summary>
+        public static Vector3 FootPoint(Transform leg)
+        {
+            float minY = float.MaxValue; var pts = new List<Vector3>();
+            foreach (var mf in leg.GetComponentsInChildren<MeshFilter>())
+                foreach (var v in mf.sharedMesh.vertices) { var w = mf.transform.TransformPoint(v); pts.Add(w); if (w.y < minY) minY = w.y; }
+            Vector3 sum = Vector3.zero; int n = 0;
+            foreach (var w in pts) if (w.y < minY + 0.35f) { sum += w; n++; }
+            return n > 0 ? sum / n : leg.position + Vector3.down;
+        }
+
+        static Transform FindDeepT(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t) { var f = FindDeepT(c, name); if (f != null) return f; }
+            return null;
+        }
+
+        const string ShipMatDir = Root + "/Generated/Ship";
+
+        /// <summary>The Blender ship's materials (shared by the game and the films). Updated in place, never deleted,
+        /// so scenes built earlier keep their links.</summary>
+        public static Material ShipMat(string n)
+        {
+            string name; Color c; float smooth, metal = 0f; Color? emit = null; string tex = null;
+            if (n.StartsWith("Cab_")) return CabinMat(n);
+            if (n.Contains("Hull")) { name = "Ship_Hull"; c = new Color(0.95f, 0.95f, 0.97f); smooth = 0.55f; metal = 0.75f; tex = "ship_metal"; }
+            else if (n.Contains("Chrome")) { name = "Ship_Chrome"; c = new Color(0.92f, 0.92f, 0.94f); smooth = 0.92f; metal = 1f; }
+            else if (n.Contains("Rubber")) { name = "Ship_Rubber"; c = new Color(0.035f, 0.035f, 0.04f); smooth = 0.2f; }
+            else if (n.Contains("Blue")) { name = "Ship_Blue"; c = new Color(0.05f, 0.16f, 0.5f); smooth = 0.5f; }
+            else if (n.Contains("White")) { name = "Ship_White"; c = new Color(0.85f, 0.85f, 0.85f); smooth = 0.4f; }
+            else if (n.Contains("Steel")) { name = "Ship_Steel"; c = new Color(0.5f, 0.5f, 0.52f); smooth = 0.6f; metal = 1f; }
+            else if (n.Contains("Tile")) { name = "Ship_Tile"; c = new Color(0.035f, 0.035f, 0.04f); smooth = 0.32f; }
+            else if (n.Contains("Nozzle")) { name = "Ship_Nozzle"; c = new Color(0.3f, 0.27f, 0.25f); smooth = 0.6f; metal = 1f; }
+            else if (n.Contains("Glow")) { name = "Ship_Glow"; c = new Color(0.3f, 0.15f, 0.08f); smooth = 0.5f; emit = new Color(0.6f, 0.25f, 0.08f); }
+            else if (n.Contains("Window")) { name = "Ship_Window"; c = new Color(0.015f, 0.02f, 0.025f); smooth = 0.96f; emit = new Color(0.55f, 0.36f, 0.18f); }
+            else if (n.Contains("Stripe")) { name = "Ship_Stripe"; c = new Color(0.75f, 0.32f, 0.08f); smooth = 0.45f; }
+            else if (n.Contains("NavRed")) { name = "Ship_NavRed"; c = Color.red; smooth = 0.5f; emit = new Color(6f, 0.3f, 0.2f); }
+            else if (n.Contains("NavGreen")) { name = "Ship_NavGreen"; c = Color.green; smooth = 0.5f; emit = new Color(0.3f, 6f, 1f); }
+            else { name = "Ship_DarkMetal"; c = new Color(0.16f, 0.16f, 0.17f); smooth = 0.55f; metal = 0.9f; }
+            if (!AssetDatabase.IsValidFolder(ShipMatDir)) AssetDatabase.CreateFolder(Root + "/Generated", "Ship");
+            string path = ShipMatDir + "/" + name + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            bool fresh = m == null;
+            if (fresh) m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            m.SetColor("_BaseColor", c); m.SetFloat("_Smoothness", smooth); m.SetFloat("_Metallic", metal);
+            if (tex != null)
+            {
+                string ap = Root + "/Models/Ship/" + tex + "_albedo.png", np = Root + "/Models/Ship/" + tex + "_normal.png";
+                var ni = AssetImporter.GetAtPath(np) as TextureImporter;
+                if (ni != null && ni.textureType != TextureImporterType.NormalMap) { ni.textureType = TextureImporterType.NormalMap; ni.SaveAndReimport(); }
+                foreach (var p in new[] { ap, np })
+                {
+                    var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+                    if (ti != null && ti.anisoLevel != 8) { ti.anisoLevel = 8; ti.SaveAndReimport(); }
+                }
+                m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(ap));
+                var nt = AssetDatabase.LoadAssetAtPath<Texture2D>(np);
+                if (nt != null) { m.SetTexture("_BumpMap", nt); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP"); }
+            }
+            if (emit.HasValue)
+            {
+                m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", emit.Value);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            if (fresh) AssetDatabase.CreateAsset(m, path); else EditorUtility.SetDirty(m);
+            return m;
+        }
         /// <summary>
         /// The Vanguard: a 7.6 m one-seat delta-wing mini-shuttle with three rear thrusters, a single tall fin and
         /// skid landing gear. Nose along +Z, skids at y = 0. 'exhaust' is scaled with thrust (y only), 'el' is its light.
@@ -548,6 +801,24 @@ namespace Wanderer.EditorTools
             var fx = go.AddComponent<ThrusterFX>();
             fx.rate = 240f * size;
             ps.Play();
+            // the flame itself (owner, round 9: "there is no fire"): a hot blue-white core going orange, a clear shape
+            // that the holder's thrust scaling stretches from a short idle flame to a long full-power one
+            var flameShader = Shader.Find("Wanderer/Flame");
+            if (flameShader != null)
+            {
+                var fm = AssetDatabase.LoadAssetAtPath<Material>(ShuttleGen + "/EngineFlame.mat");
+                if (fm == null)
+                {
+                    fm = new Material(flameShader);
+                    fm.SetColor("_Core", new Color(1.35f, 1.45f, 1.9f)); fm.SetColor("_Outer", new Color(1.4f, 0.55f, 0.16f)); fm.SetColor("_Edge", new Color(1.1f, 0.7f, 0.35f));
+                    fm.SetFloat("_Intensity", 0.95f); fm.SetFloat("_EdgeWidth", 0.16f);
+                    ShuttleAsset(fm, "EngineFlame.mat");
+                }
+                var cone = LoadOr("EngineFlameMesh", () => Lathe("EngineFlame", new[] { new Vector2(0.9f, 0f), new Vector2(1f, -0.08f), new Vector2(0.92f, -0.3f), new Vector2(0.62f, -0.62f), new Vector2(0.3f, -0.88f), new Vector2(0f, -1f) }, 24));
+                var fgo = Part(holder, "Flame", cone, fm, localPos, Vector3.zero, new Vector3(0.36f * size, 1.6f * size, 0.36f * size));
+                var mr = fgo.GetComponent<MeshRenderer>(); mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+                foreach (var c in fgo.GetComponents<Collider>()) Object.DestroyImmediate(c);
+            }
         }
     }
 }

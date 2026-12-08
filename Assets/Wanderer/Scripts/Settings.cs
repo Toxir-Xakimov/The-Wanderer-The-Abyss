@@ -53,12 +53,17 @@ namespace Wanderer
             QualitySettings.vSyncCount = VSync ? 1 : 0;
             Application.targetFrameRate = FpsLimit > 0 ? FpsLimit : -1;
             if (!Application.isEditor)
-                Screen.fullScreenMode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            {
+                // always the screen's own resolution: a smaller one stretched to fill the screen makes everything blurry
+                int w = Display.main.systemWidth, h = Display.main.systemHeight;
+                if (Fullscreen) Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+                else Screen.SetResolution(Mathf.RoundToInt(w * 0.8f), Mathf.RoundToInt(h * 0.8f), FullScreenMode.Windowed);
+            }
 
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urp != null)
             {
-                urp.renderScale = Quality == "low" ? 0.8f : 1f;
+                urp.renderScale = 1f;                                  // never render below the screen resolution
                 urp.shadowDistance = Quality == "low" ? 140f : Quality == "medium" ? 260f : 420f;
                 urp.msaaSampleCount = Quality == "high" ? 4 : Quality == "medium" ? 2 : 1;
             }

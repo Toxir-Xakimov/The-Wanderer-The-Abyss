@@ -94,7 +94,7 @@ namespace Wanderer.EditorTools
         static Mesh Pine(int seed, int lod, out float H)
         {
             var rng = new System.Random(seed);
-            H = Mathf.Lerp(24f, 34f, (float)rng.NextDouble());
+            H = Mathf.Lerp(20f, 30f, (float)rng.NextDouble());
             var p = new MeshParts();
             if (lod == 0)
             {
@@ -102,17 +102,17 @@ namespace Wanderer.EditorTools
                 const int n = 8;
                 for (int i = 0; i < n; i++)
                 {
-                    float t = i / (n - 1f), y0 = H * (0.2f + 0.72f * t), r = (1f - t) * 5.2f + 0.9f;
+                    float t = i / (n - 1f), y0 = H * (0.14f + 0.78f * t), r = (1f - t) * 3.7f + 0.7f;     // a slim spruce
                     Cone(p, y0, y0 + r * 1.35f + 1.2f, r, 9, rng, 0.6f, (float)rng.NextDouble() * 3f);
                 }
             }
             else if (lod == 1)
             {
                 Cyl(p, -0.5f, H * 0.3f, 0.5f, 0.3f, 4);
-                Cone(p, H * 0.22f, H * 0.62f, 5.2f, 6, rng, 0.4f, 0f, false);
-                Cone(p, H * 0.55f, H, 3.4f, 6, rng, 0.3f, 0.5f, false);
+                Cone(p, H * 0.16f, H * 0.62f, 3.9f, 6, rng, 0.4f, 0f, false);
+                Cone(p, H * 0.55f, H, 2.5f, 6, rng, 0.3f, 0.5f, false);
             }
-            else Cone(p, H * 0.12f, H, 4.6f, 4, rng, 0f, 0f, false);
+            else Cone(p, H * 0.1f, H, 3.5f, 4, rng, 0f, 0f, false);
             return ToMesh(p, "Pine" + seed + "_" + lod);
         }
 
@@ -225,7 +225,7 @@ namespace Wanderer.EditorTools
                 {
                     float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = Mathf.Lerp(110f, HALF - 130f, (float)rng.NextDouble());
                     fx = Mathf.Cos(a) * r; fz = Mathf.Sin(a) * r;
-                    if (Mathf.Sqrt(fx * fx + fz * fz) < fr + 260f) continue;                   // a clearing around the landing site
+                    if (Mathf.Sqrt(fx * fx + fz * fz) < fr + (P.id == "Earth" ? 560f : 260f)) continue;   // Earth: the city                   // a clearing around the landing site
                     if (ShoreDist(fx, fz) > -fr * 0.3f) continue;                               // not out in the ocean
                     bool clear = true;
                     foreach (var o in forestPlan)
@@ -237,7 +237,24 @@ namespace Wanderer.EditorTools
         }
 
         /// <summary>0..1: how deep inside a forest this point is (used to darken the forest floor).</summary>
-        static float ForestK(float x, float z)
+        static float ForestK(float x, float z) => P.earth ? EarthForest(x, z, Height(x, z)) : ForestK0(x, z);
+        static float ForestK(float x, float z, float hgt) => P.earth ? EarthForest(x, z, hgt) : ForestK0(x, z);
+
+        /// <summary>
+        /// Earth (owner's photo, round 8): the hills carpeted in spruce forest, meadows in the valley bottoms and in
+        /// clearings, the city's plain kept open. 0..1.
+        /// </summary>
+        static float EarthForest(float x, float z, float hgt)
+        {
+            float r = Mathf.Max(Mathf.Abs(x - CutsceneBuilder.EarthCityCx), Mathf.Abs(z));   // the city is a square (EarthCity)
+            if (r < CutsceneBuilder.EarthCityHalf + 20f || hgt < P.seaLevel + 1.5f || hgt > P.snowH - 15f) return 0f;
+            float n = FbmM(x * 0.0017f + 31.7f, z * 0.0017f - 12.9f, 4) + 0.12f * FbmN(x * 0.009f, z * 0.009f, 2);
+            float up = Mathf.Clamp01((hgt - 4f) / 25f) * 0.35f;                       // more forest up the hillsides
+            float k = Smooth(-0.3f, -0.08f, n + up);
+            return k * Smooth(CutsceneBuilder.EarthCityHalf + 20f, CutsceneBuilder.EarthCityHalf + 90f, r);
+        }
+
+        static float ForestK0(float x, float z)
         {
             if (forestPlan == null) return 0f;
             float best = 0f;
@@ -257,15 +274,43 @@ namespace Wanderer.EditorTools
             if (forestPlan == null || forestPlan.Count == 0) return;
             var td = t.terrainData;
             var prefabs = TreePrefabs();
-            var protos = new TreePrototype[prefabs.Length];
-            for (int i = 0; i < prefabs.Length; i++) protos[i] = new TreePrototype { prefab = prefabs[i] };
+            // the broadleaf trees are the owner's oak now (slot 0); the pines stay (slots 1..5)
+            var oak = EarthAssets.Oak();
+            var protos = new TreePrototype[6];
+            protos[0] = new TreePrototype { prefab = oak };
+            for (int i = 0; i < 5; i++) protos[1 + i] = new TreePrototype { prefab = prefabs[5 + i] };
             td.treePrototypes = protos;
             td.RefreshPrototypes();
 
             var trees = new List<TreeInstance>();
             const float spacing = 8.5f;
             float S = Size;
-            foreach (var f in forestPlan)
+            if (P.earth)
+            {
+                // the forest carpet over the hills round the city (owner's photo); beyond ~2.6 km the dark forest floor
+                // on the terrain stands in for the far trees
+                const float sp = 7f, Far = 2600f;
+                for (float x0 = -Far; x0 < Far; x0 += sp)
+                    for (float z0 = -Far; z0 < Far; z0 += sp)
+                    {
+                        float x = x0 + Mathf.Lerp(0.1f, 0.9f, (float)rng.NextDouble()) * sp, z = z0 + Mathf.Lerp(0.1f, 0.9f, (float)rng.NextDouble()) * sp;
+                        if (x * x + z * z > Far * Far || Mathf.Abs(x) > P.half - 160f || Mathf.Abs(z) > P.half - 160f) continue;
+                        float u = x / S + 0.5f, v = z / S + 0.5f;
+                        float gy = td.GetInterpolatedHeight(u, v) - BaseOff;
+                        float k = EarthForest(x, z, gy);
+                        if (k <= 0.01f || rng.NextDouble() > k * 1.05f) continue;
+                        if (Polar(x, z) || td.GetSteepness(u, v) > 50f) continue;
+                        bool pine = rng.NextDouble() < (k > 0.6f ? 0.93 : 0.7);         // broadleaf trees mostly at the forest edge
+                        float sc = pine ? Mathf.Lerp(0.8f, 1.25f, (float)rng.NextDouble()) : Mathf.Lerp(0.85f, 1.35f, (float)rng.NextDouble());
+                        trees.Add(new TreeInstance
+                        {
+                            position = new Vector3(u, 0f, v), prototypeIndex = pine ? 1 + rng.Next(5) : 0,
+                            widthScale = sc, heightScale = sc * Mathf.Lerp(0.92f, 1.1f, (float)rng.NextDouble()),
+                            rotation = (float)rng.NextDouble() * Mathf.PI * 2f, color = Color.white, lightmapColor = Color.white,
+                        });
+                    }
+            }
+            else foreach (var f in forestPlan)
             {
                 int n = Mathf.CeilToInt(2f * f.z / spacing);
                 for (int i = 0; i < n; i++)
@@ -280,14 +325,14 @@ namespace Wanderer.EditorTools
                         float u = x / S + 0.5f, v = z / S + 0.5f;
                         float gy = td.GetInterpolatedHeight(u, v) - BaseOff;
                         if (gy < P.seaLevel + 1.5f || Polar(x, z) || td.GetSteepness(u, v) > 32f) continue;
-                        if (x * x + z * z < 160f * 160f || NearCaveMouth(x, z, 40f)) continue;
+                        if (x * x + z * z < (P.id == "Earth" ? 540f * 540f : 160f * 160f) || NearCaveMouth(x, z, 40f)) continue;
                         bool pine = f.w > 0.5f;
                         if (rng.NextDouble() < 0.14) pine = !pine;
-                        float sc = Mathf.Lerp(0.8f, 1.3f, (float)rng.NextDouble());
+                        float sc = pine ? Mathf.Lerp(0.8f, 1.3f, (float)rng.NextDouble()) : Mathf.Lerp(0.85f, 1.45f, (float)rng.NextDouble());
                         trees.Add(new TreeInstance
                         {
                             position = new Vector3(u, 0f, v),
-                            prototypeIndex = (pine ? 5 : 0) + rng.Next(5),
+                            prototypeIndex = pine ? 1 + rng.Next(5) : 0,
                             widthScale = sc,
                             heightScale = sc * Mathf.Lerp(0.92f, 1.08f, (float)rng.NextDouble()),
                             rotation = (float)rng.NextDouble() * Mathf.PI * 2f,
@@ -297,8 +342,8 @@ namespace Wanderer.EditorTools
                     }
             }
             td.SetTreeInstances(trees.ToArray(), true);
-            t.treeDistance = 1800f;
-            t.treeBillboardDistance = 1800f;
+            t.treeDistance = 1500f;
+            t.treeBillboardDistance = 1500f;
             t.treeMaximumFullLODCount = 100000;
             t.drawTreesAndFoliage = true;
             EditorUtility.SetDirty(td);

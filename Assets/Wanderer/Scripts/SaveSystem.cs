@@ -32,6 +32,9 @@ namespace Wanderer
             public List<string> missions = new List<string>();
             public List<string> counts = new List<string>();      // "World:kind=n"
             public int[] locker;
+            public double earthYear;
+            public int crops, metal, water, ending;
+            public bool[] crewAlive;
         }
 
         public static string Dir
@@ -98,16 +101,18 @@ namespace Wanderer
                 taken = new List<string>(GameState.taken), upgrades = new List<string>(GameState.upgrades),
                 missions = new List<string>(GameState.missions),
                 locker = (int[])GameState.locker.Clone(),
+                earthYear = GameState.earthYear, crops = GameState.crops, metal = GameState.metal, water = GameState.water,
+                ending = GameState.ending, crewAlive = (bool[])GameState.crewAlive.Clone(),
             };
             foreach (var kv in GameState.counts) d.counts.Add(kv.Key + "=" + kv.Value);
             var space = UnityEngine.Object.FindFirstObjectByType<SpaceFlight>();
             if (space != null)
             {
                 d.inSpace = true;
-                var t = space.transform;
-                d.sx = t.position.x; d.sy = t.position.y; d.sz = t.position.z;
-                d.qx = t.rotation.x; d.qy = t.rotation.y; d.qz = t.rotation.z; d.qw = t.rotation.w;
-                var v = space.Velocity; d.vx = v.x; d.vy = v.y; d.vz = v.z;
+                Vector3 tp = space.TruePosition; Quaternion tq = space.TrueRotation;     // true coordinates, even while you walk about inside
+                d.sx = tp.x; d.sy = tp.y; d.sz = tp.z;
+                d.qx = tq.x; d.qy = tq.y; d.qz = tq.z; d.qw = tq.w;
+                var v = space.TrueVelocity; d.vx = v.x; d.vy = v.y; d.vz = v.z;
             }
             else
             {
@@ -116,7 +121,7 @@ namespace Wanderer
                 var a = AstronautController.Current;
                 if (a != null && a.isActiveAndEnabled && !InteriorController.Inside)
                 { d.px = a.transform.position.x; d.py = a.transform.position.y; d.pz = a.transform.position.z; d.pyaw = a.transform.eulerAngles.y; }
-                else if (ship != null) { var p = ship.RestPosition + Quaternion.Euler(0, d.syaw, 0) * Vector3.left * 5f; d.px = p.x; d.py = p.y + 0.5f; d.pz = p.z; d.pyaw = d.syaw + 90f; }
+                else if (ship != null) { var p = ship.StandSpot; d.px = p.x; d.py = p.y + 0.1f; d.pz = p.z; d.pyaw = d.syaw + 180f; }   // sitting: you stand up in the cockpit
             }
             File.WriteAllText(PathFor(d.slot), JsonUtility.ToJson(d, true));
             Debug.Log("[Wanderer] saved journey " + d.slot + " (" + d.scene + ")");
@@ -145,6 +150,9 @@ namespace Wanderer
                     if (eq > 0 && int.TryParse(c.Substring(eq + 1), out int n)) GameState.counts[c.Substring(0, eq)] = n;
                 }
             if (d.locker != null && d.locker.Length == 4) GameState.locker = d.locker;
+            if (d.earthYear > 2000f) GameState.earthYear = d.earthYear;        // older saves start the clock now
+            GameState.crops = d.crops; GameState.metal = d.metal; GameState.water = d.water; GameState.ending = d.ending;
+            if (d.crewAlive != null && d.crewAlive.Length >= 3) GameState.crewAlive = new[] { d.crewAlive[0], d.crewAlive[1], d.crewAlive[2] };   // old saves had four
             pending = d;
             SceneManager.sceneLoaded -= Place;
             SceneManager.sceneLoaded += Place;
@@ -181,7 +189,8 @@ namespace Wanderer
         {
             GameState.ResetAll();
             GameState.slot = FreeSlot();
-            Hud.FadeThen(() => SceneManager.LoadScene("KeplerAsh"), 0.3f);
+            GameState.introPending = true;
+            Hud.FadeThen(() => SceneManager.LoadScene(Application.CanStreamedLevelBeLoaded("Intro") ? "Intro" : "LaunchPad"), 0.3f);
         }
     }
 }

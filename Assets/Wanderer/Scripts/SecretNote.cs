@@ -20,7 +20,7 @@ namespace Wanderer
             if (near)
             {
                 Hud.Prompt("“" + text + "”");
-                GameState.taken.Add("note:" + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + ":" + Mathf.RoundToInt(transform.position.x) + "," + Mathf.RoundToInt(transform.position.z));
+                GameState.taken.Add("note:" + GameState.WorldTag(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name) + ":" + Mathf.RoundToInt(transform.position.x) + "," + Mathf.RoundToInt(transform.position.z));
             }
             seen = Mathf.MoveTowards(seen, near ? 1f : 0f, Time.deltaTime * 2f);
             if (glyph != null)

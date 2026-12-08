@@ -41,13 +41,22 @@ namespace Wanderer
         public static System.Collections.Generic.HashSet<string> upgrades = new System.Collections.Generic.HashSet<string>();
         public static System.Collections.Generic.HashSet<string> missions = new System.Collections.Generic.HashSet<string>();     // "World:index" done
         public static System.Collections.Generic.Dictionary<string, int> counts = new System.Collections.Generic.Dictionary<string, int>();   // "World:kind" collected
+        // ---- the storyline (Story.cs)
+        public static double earthYear = 2303.0;     // double: a frame adds millionths of a year
+        public static int crops, metal, water;           // resources in the hold, for Earth
+        public static bool[] crewAlive = { true, true, true };
+        public static int ending;                         // 0 still going, 1 too late (humanity gone), 2 humanity saved
+        public static bool introPending;
+        public static bool freshStart;          // a new game: the launch pad puts the player straight in the pilot seat
+        /// <summary>A world in a given star system: missions and finds are separate in every system.</summary>
+        public static string WorldTag(string world) => system == 0 ? world : world + "#" + system;
 
-        /// <summary>A fresh journey: crashed on Kepler-Ash with nothing.</summary>
+        /// <summary>A fresh journey: in the ship on the Earth launch pad, 2303.</summary>
         public static void ResetAll()
         {
             hp = 100f; o2 = 100f; food = 80f; fuel = 60f; jet = 100f; playTime = 0f;
             scrap = fuelCrystals = salvage = 0;
-            coil = coilInstalled = repaired = false;
+            coil = coilInstalled = false; repaired = true; freshStart = true;      // the ship starts whole on the pad (no crash)
             taken = new System.Collections.Generic.HashSet<string>();
             upgrades = new System.Collections.Generic.HashSet<string>();
             missions = new System.Collections.Generic.HashSet<string>();
@@ -55,6 +64,7 @@ namespace Wanderer
             locker = new[] { 3, 2, 2, 2 };
             lockerRestock = 0f; timeOfDay = -1f; slot = 0;
             arriving = leaving = false; deathCause = null; system = 0;
+            earthYear = 2303f; crops = metal = water = 0; crewAlive = new[] { true, true, true }; ending = 0; introPending = false;
         }
     }
 }

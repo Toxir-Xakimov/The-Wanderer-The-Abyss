@@ -94,16 +94,18 @@ namespace Wanderer
             if (moon != null)
             {
                 moon.transform.rotation = Quaternion.Euler(timeOfDay * 360f + 90f - 20f, sunAzimuth + 150f, 0f);
-                float mi = 0.22f * (1f - Smooth(-0.15f, 0.05f, h));
+                float mi = 0.6f * (1f - Smooth(-0.15f, 0.05f, h));
                 moon.intensity = mi;
                 moon.enabled = mi > 0.005f;
             }
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             Color warm = new Color(1f, 0.7f, 0.5f);
-            RenderSettings.ambientSkyColor = Color.Lerp(skyNight, skyDay, day) * lit;
-            RenderSettings.ambientEquatorColor = Color.Lerp(Color.Lerp(horizonNight, horizonDay, day), horizonDay * warm * 1.2f, sunset * 0.6f) * lit;
-            RenderSettings.ambientGroundColor = Color.Lerp(horizonNight * 0.5f, groundDay, day) * lit;
+            // nights are dark but readable: a moonlit blue you can walk around in
+            const float NightLift = 3.6f;
+            RenderSettings.ambientSkyColor = Color.Lerp(skyNight * NightLift, skyDay, day) * lit;
+            RenderSettings.ambientEquatorColor = Color.Lerp(Color.Lerp(horizonNight * NightLift, horizonDay, day), horizonDay * warm * 1.2f, sunset * 0.6f) * lit;
+            RenderSettings.ambientGroundColor = Color.Lerp(horizonNight * 0.5f * NightLift, groundDay, day) * lit;
             RenderSettings.reflectionIntensity = Mathf.Lerp(0.08f, 1f, day) * lit;
 
             Color fog = Color.Lerp(fogNight, fogDay, day);

@@ -65,6 +65,10 @@ namespace Wanderer
             }, 17); y -= 46;
             UIKit.Button(rt, "+3 fuel crystals", new Vector2(-102, y), new Vector2(196, 40), () => GameState.fuelCrystals += 3, 17);
             UIKit.Button(rt, "Fill everything", new Vector2(102, y), new Vector2(196, 40), () => { GameState.hp = GameState.o2 = GameState.food = GameState.fuel = GameState.jet = 100f; }, 17); y -= 46;
+            UIKit.Button(rt, "+20 resources", new Vector2(-102, y), new Vector2(196, 40), Story.AdminResources, 17);
+            UIKit.Button(rt, "+10 Earth years", new Vector2(102, y), new Vector2(196, 40), Story.AdminYears, 17); y -= 46;
+            UIKit.Button(rt, "Crew emergency", new Vector2(-102, y), new Vector2(196, 40), Story.AdminCrisis, 17);
+            UIKit.Button(rt, "Revive crew", new Vector2(102, y), new Vector2(196, 40), () => GameState.crewAlive = new[] { true, true, true }, 17); y -= 46;
             UIKit.Button(rt, "Day", new Vector2(-102, y), new Vector2(196, 40), () => { var c = FindFirstObjectByType<DayNightCycle>(); if (c != null) c.timeOfDay = 0.4f; }, 17);
             UIKit.Button(rt, "Night", new Vector2(102, y), new Vector2(196, 40), () => { var c = FindFirstObjectByType<DayNightCycle>(); if (c != null) c.timeOfDay = 0.95f; }, 17); y -= 58;
 
@@ -112,9 +116,17 @@ namespace Wanderer
             status.text = on.Length > 0 && !GameMenu.InMenu ? "ADMIN:  " + on : "";
 
             var kb = Keyboard.current;
-            if (kb != null && kb.f1Key.wasPressedThisFrame && !GameMenu.InMenu) SetOpen(!open);
+            if (kb != null && kb.f1Key.wasPressedThisFrame && !GameMenu.InMenu && !GameMenu.InCutscene) SetOpen(!open);
             if (open && GameMenu.InMenu) SetOpen(false);
             if (open && Cursor.lockState != CursorLockMode.None) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+            // keyboard shortcuts while the panel is open (also used by the automated play-tests)
+            if (open && kb != null)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) Go("Earth");
+                if (kb.digit2Key.wasPressedThisFrame) { var c = FindFirstObjectByType<DayNightCycle>(); if (c != null) c.timeOfDay = 0.4f; }
+                if (kb.digit3Key.wasPressedThisFrame) { var c = FindFirstObjectByType<DayNightCycle>(); if (c != null) c.timeOfDay = 0.95f; }
+                if (kb.digit4Key.wasPressedThisFrame) Story.AdminYears();
+            }
         }
     }
 }

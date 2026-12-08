@@ -16,8 +16,10 @@ namespace Wanderer
     {
         public static bool Paused;
         /// <summary>Paused, or the admin panel is open: controls ignore input.</summary>
-        public static bool Blocked => Paused || Admin.Open;
+        public static bool Blocked => Paused || Admin.Open || Story.Showing;
         public static bool InMenu => SceneManager.GetActiveScene().name == "Menu";
+        /// <summary>The opening film: no HUD, no pause menu, no admin panel.</summary>
+        public static bool InCutscene => SceneManager.GetActiveScene().name == "Intro";
         static GameMenu inst;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -62,7 +64,7 @@ namespace Wanderer
             Settings.ApplyToScene();
             ShowOnly(InMenu ? title : null);
             if (InMenu) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; RefreshTitle(); }
-            var clip = InMenu || SceneManager.GetActiveScene().name == GameState.SpaceScene ? musicSpace : musicGround;
+            var clip = InMenu || InCutscene || SceneManager.GetActiveScene().name == GameState.SpaceScene ? musicSpace : musicGround;
             if (music.clip != clip) { music.clip = clip; if (clip != null) music.Play(); }
             autosaveT = 0f;
         }
@@ -204,7 +206,7 @@ namespace Wanderer
 
         static string PlanetName(string scene)
         {
-            switch (scene) { case "KeplerAsh": return "Kepler-Ash"; case "Space": return "in space"; default: return scene; }
+            switch (scene) { case "KeplerAsh": return "Kepler-Ash"; case "LaunchPad": return "Earth launch pad"; case "Space": return "in space"; default: return scene; }
         }
 
         void OpenSaves()
@@ -281,7 +283,7 @@ namespace Wanderer
         void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null && !Story.Showing && !InCutscene)
             {
                 if (kb.escapeKey.wasPressedThisFrame)
                 {
@@ -298,7 +300,7 @@ namespace Wanderer
             if (!Paused && !InMenu) GameState.playTime += Time.unscaledDeltaTime;
 
             // autosave every 3 minutes while on foot on a planet
-            if (!Paused && !InMenu && SceneManager.GetActiveScene().name != GameState.SpaceScene)
+            if (!Paused && !InMenu && !InCutscene && SceneManager.GetActiveScene().name != GameState.SpaceScene)
             {
                 autosaveT += Time.unscaledDeltaTime;
                 var a = AstronautController.Current;

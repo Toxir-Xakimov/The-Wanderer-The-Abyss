@@ -22,7 +22,6 @@ namespace Wanderer
             switch (world)
             {
                 case "KeplerAsh": return new List<M> {
-                    new M("repair", "", 1, "Salvage 8 scrap and repair the ship", 4),
                     new M("visit", "arch", 1, "Walk to the natural stone arch", 4),
                     new M("visit", "meteor", 1, "Find the meteorite still glowing in its crater", 5),
                     new M("notes", "", 3, "Find and read 3 scratched stones", 5),
@@ -72,16 +71,16 @@ namespace Wanderer
         /// <summary>Count something collected on this world (called by pickups).</summary>
         public static void Count(string kind)
         {
-            string k = World + ":" + kind;
+            string k = GameState.WorldTag(World) + ":" + kind;
             GameState.counts.TryGetValue(k, out int c);
             GameState.counts[k] = c + 1;
         }
 
-        static int Got(string kind) { GameState.counts.TryGetValue(World + ":" + kind, out int c); return c; }
+        static int Got(string kind) { GameState.counts.TryGetValue(GameState.WorldTag(World) + ":" + kind, out int c); return c; }
 
         static int NotesRead()
         {
-            string pre = "note:" + World + ":"; int n = 0;
+            string pre = "note:" + GameState.WorldTag(World) + ":"; int n = 0;
             foreach (var t in GameState.taken) if (t.StartsWith(pre)) n++;
             return n;
         }
@@ -96,7 +95,7 @@ namespace Wanderer
 
         void OnDestroy() { if (inst == this) inst = null; Hud.Mission(null); }
 
-        string Key(int i) => world + ":" + i;
+        string Key(int i) => GameState.WorldTag(world) + ":" + i;
 
         /// <summary>A mission whose place doesn't exist on this map is quietly marked done.</summary>
         bool Possible(M m) => m.kind != "visit" || sites.ContainsKey(m.arg);
@@ -119,7 +118,7 @@ namespace Wanderer
         {
             if (list == null || list.Count == 0) { Hud.Mission(null); return; }
             int i = Current();
-            if (i < 0) { Hud.Mission("ALL MISSIONS ON " + (WorldInfo.I != null ? WorldInfo.I.planetName : world).ToUpper() + " DONE"); return; }
+            if (i < 0) { Hud.Mission(null); return; }
             var m = list[i];
             string progress = "";
             bool done = false;
@@ -140,13 +139,14 @@ namespace Wanderer
                     break;
                 }
             }
-            Hud.Mission("MISSION " + (i + 1) + " / " + list.Count + "   " + m.text + progress);
+            Hud.Mission(m.text + progress);
             if (done)
             {
                 GameState.missions.Add(Key(i));
                 GameState.salvage += m.reward;
                 GameState.fuel = Mathf.Min(100f, GameState.fuel + 8f);
-                Hud.Flash("MISSION COMPLETE  -  " + m.text + "   +" + m.reward + " salvage, +8 fuel", 5f);
+                string load = Story.MissionReward(world);
+                Hud.Flash("DONE   +" + m.reward + " salvage" + load, 3f);
                 GameMenu.Autosave();
             }
         }

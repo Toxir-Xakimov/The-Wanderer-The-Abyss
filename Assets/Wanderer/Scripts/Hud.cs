@@ -76,9 +76,9 @@ namespace Wanderer
             mrt.anchoredPosition = new Vector2(28f, -22f);
             mrt.sizeDelta = new Vector2(1300, 40);
             mission = mgo.GetComponent<Text>();
-            mission.fontSize = 21;
+            mission.fontSize = 15;
             mission.alignment = TextAnchor.UpperLeft;
-            mission.color = new Color(0.75f, 0.92f, 1f, 0.92f);
+            mission.color = new Color(0.75f, 0.92f, 1f, 0.7f);
             mission.text = "";
 
             var fgo = new GameObject("Fade");

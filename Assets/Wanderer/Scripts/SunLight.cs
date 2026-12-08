@@ -10,7 +10,7 @@ namespace Wanderer
         {
             var c = Camera.main;
             if (c == null) return;
-            Vector3 d = c.transform.position;
+            Vector3 d = c.transform.position - SpaceFrame.Sun;        // the sun moves while you walk about the ship (SpaceFrame)
             if (d.sqrMagnitude > 1f) transform.rotation = Quaternion.LookRotation(d.normalized);
         }
     }

@@ -139,7 +139,7 @@ namespace Wanderer
         void LateUpdate()
         {
             string scene = SceneManager.GetActiveScene().name;
-            bool menu = GameMenu.InMenu || GameMenu.Paused;
+            bool menu = GameMenu.InMenu || GameMenu.InCutscene || GameMenu.Paused;
             bool space = scene == "Space";
             var terrain = Terrain.activeTerrain;
             bool world = !space && !menu && terrain != null && !AstronautController.indoors && !InteriorController.Inside;
@@ -153,7 +153,7 @@ namespace Wanderer
 
             compass.gameObject.SetActive(world && cam != null && !mapRoot.activeSelf);
             var ship = world ? FindShip() : null;
-            if (compass.gameObject.activeSelf && compassLetters.Count == 8) UpdateCompass(cam, ship);
+            if (compass.gameObject.activeSelf) UpdateCompass(cam, ship);
             if (mapRoot.activeSelf) UpdateMap(terrain, scene, cam, ship);
 
             UpdateMarkers(space && !menu ? cam : null);
